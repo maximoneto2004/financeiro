@@ -61,6 +61,13 @@ BRANDS: tuple[tuple[str, str, str, bool], ...] = (
     (r"\bgithub", "github", "GitHub", False),
 )
 _BRANDS = [(re.compile(p), key, name, ai) for p, key, name, ai in BRANDS]
+# Card descriptions often glue words ("EBN*HELPHBOMAXCOM"): also look inside words for brand
+# names long enough not to match by accident.
+_GLUED = [
+    (re.compile(p.replace(r"\b", "")), key, name, ai)
+    for p, key, name, ai in BRANDS
+    if len(key.replace(" ", "")) >= 5
+] + [(re.compile(r"hbomax|hbo ?max"), "hbo max", "HBO Max", False)]
 AI_NAMES = {key: name for _, key, name, ai in BRANDS if ai}
 BRAND_KEYS = {key for _, key, _, _ in BRANDS}
 SUBSCRIPTIONS_CATEGORY = "Assinaturas"
@@ -136,9 +143,12 @@ def _normalize(description: str) -> str:
 
 def brand(description: str) -> tuple[str, str, bool] | None:
     text = _normalize(description)
-    squashed = text.replace(" ", "")
     for pattern, key, name, ai in _BRANDS:
-        if pattern.search(text) or pattern.search(squashed):
+        if pattern.search(text):
+            return key, name, ai
+    squashed = text.replace(" ", "")
+    for pattern, key, name, ai in _GLUED:
+        if pattern.search(squashed):
             return key, name, ai
     return None
 
@@ -235,6 +245,8 @@ def _groups(session: Session, owner: OwnerFilter, today: date) -> dict[str, list
         Transaction.amount_cents < 0,
         Transaction.date >= today - timedelta(LOOKBACK_DAYS),
         Transaction.date <= today,  # future card installments are not charges yet
+        # Installment purchases repeat monthly but are not subscriptions.
+        Transaction.installment_total.is_(None) | (Transaction.installment_total <= 1),
     )
     groups: dict[str, list[Row]] = {}
     for day, cents, desc, category_id in session.execute(stmt.order_by(Transaction.date)):

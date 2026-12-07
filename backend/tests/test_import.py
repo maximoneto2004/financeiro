@@ -144,6 +144,9 @@ def test_merchant_key() -> None:
     assert merchant_key("OPENAI *CHATGPT SUBSCR") == "openai"
     assert merchant_key("Compra cartao NETFLIX.COM 1234") == "netflix"
     assert merchant_key("APPLECOMBILL BRA") == "apple"
+    assert merchant_key("EBN *HELPHBOMAXCOM CURITIBA BRA") == "hbo max"
+    assert merchant_key("PPRO*ADOBESYSTEMS") == "adobe"
+    assert merchant_key("APPLE.COM/BILL") == "apple"
     assert merchant_key("EBN*FERRAMENTA XYZ NLD") == merchant_key("DM *FERRAMENTA XYZ")
     assert merchant_key("PADARIA EXEMPLO SAO PAULO BR") == "padaria exemplo"
 

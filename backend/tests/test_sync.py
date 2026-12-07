@@ -272,3 +272,46 @@ def test_add_months_clamps_day() -> None:
 
     assert add_months(date(2026, 1, 31), 1) == date(2026, 2, 28)
     assert add_months(date(2026, 11, 15), 3) == date(2027, 2, 15)
+
+
+def test_installments_grouped_by_purchase_not_amount() -> None:
+    from app.modules.finance.pluggy.schemas import PluggyTransaction
+    from app.modules.finance.sync import installment_dates
+
+    def row(n: int, amount: float, day: str = "2026-05-10") -> PluggyTransaction:
+        return PluggyTransaction.model_validate(
+            {
+                "id": f"v{n}",
+                "date": f"{day}T00:00:00.000Z",
+                "description": "APP EXEMPLO",
+                "amount": amount,
+                "type": "DEBIT",
+                "status": "POSTED" if n == 1 else "PENDING",
+                "creditCardMetadata": {"installmentNumber": n, "totalInstallments": 6},
+            }
+        )
+
+    rows = [row(n, 33.33) for n in range(1, 6)] + [row(6, 33.35)]  # last one has the cents
+    dates = installment_dates(rows, is_card=True)
+    assert dates["v2"] == date(2026, 6, 10) and dates["v6"] == date(2026, 10, 10)
+    assert "v1" not in dates
+    # A bank that already dates each installment by its bill is left alone.
+    billed = [row(n, 33.33, f"2026-0{n + 4}-10") for n in range(1, 4)]
+    assert installment_dates(billed, is_card=True) == {}
+
+
+def test_past_installments_are_not_pending(
+    db: Session, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app import clock
+
+    monkeypatch.setattr(clock, "today", lambda: date(2026, 10, 20))
+    fake = FakePluggy()
+    fake.transactions["acc-card-pf"][0]["results"] += [
+        _card_row("inst-1", "POSTED", 1),
+        _card_row("inst-2", "PENDING", 2),
+        _card_row("inst-3", "PENDING", 3),
+    ]
+    run_sync(db, fake.client(), settings)
+    assert _tx(db, "inst-2").status == TransactionStatus.POSTED  # 2026-10-12, already billed
+    assert _tx(db, "inst-3").status == TransactionStatus.PENDING  # 2026-11-12

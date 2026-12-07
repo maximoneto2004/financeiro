@@ -161,7 +161,7 @@ def item_institution(accounts: list[PluggyAccount], connector_name: str | None) 
     return "Open Finance"
 
 
-FULL_RESYNC_KEY = "finance_full_resync_v1"  # set after one full re-read (installment fix)
+FULL_RESYNC_KEY = "finance_full_resync_v2"  # set after one full re-read (installment fix)
 
 
 def add_months(day: date, months: int) -> date:
@@ -171,41 +171,80 @@ def add_months(day: date, months: int) -> date:
     return date(year, month + 1, min(day.day, last))
 
 
-def installment_dates(remotes: list[PluggyTransaction], is_card: bool) -> dict[str, date]:
-    """New dates for card installments that Pluggy returns all on the purchase date.
+def _number(remote: PluggyTransaction) -> int | None:
+    return remote.creditCardMetadata.installmentNumber if remote.creditCardMetadata else None
 
-    Some banks send every installment of a purchase (the future ones as PENDING) with the
-    purchase date, which would count the whole purchase in one month. When several rows share
-    description, amount and date, installment n is moved n-1 months after the first one. Rows
-    without installment numbers are treated the same way on cards when some of them are pending
-    (posted first). Banks that already date each installment by its bill are left untouched.
+
+def _total(remote: PluggyTransaction) -> int | None:
+    return remote.creditCardMetadata.totalInstallments if remote.creditCardMetadata else None
+
+
+def _amount_clusters(rows: list[PluggyTransaction]) -> list[list[PluggyTransaction]]:
+    """Split rows into groups of similar amounts (the last installment may differ by cents)."""
+    ordered = sorted(rows, key=lambda r: abs(r.amount))
+    clusters: list[list[PluggyTransaction]] = [[ordered[0]]]
+    for row in ordered[1:]:
+        previous = abs(clusters[-1][-1].amount)
+        if abs(row.amount) - previous > max(previous * 0.05, 0.05):
+            clusters.append([])
+        clusters[-1].append(row)
+    return clusters
+
+
+def installment_dates(remotes: list[PluggyTransaction], is_card: bool) -> dict[str, date]:
+    """New dates for card installments that Pluggy returns on the purchase date.
+
+    Some banks send every installment of a purchase (the future ones as PENDING) dated on the
+    purchase day, which would count the whole purchase in one month. With installment numbers,
+    rows of one purchase (same description and number of installments, similar amount, no
+    repeated number) are dated purchase + (n - 1) months, the purchase being the date of
+    installment 1. This only happens when at least two installments share a date; banks that
+    already date each installment by its bill are left untouched. Rows without numbers that share
+    description, amount and date on a card are spread the same way when some are pending
+    (posted first).
     """
     if not is_card:
         return {}
-    groups: dict[tuple[str, float, date], list[PluggyTransaction]] = {}
-    for remote in remotes:
-        key = (remote.description.strip().lower(), remote.amount, remote.date.date())
-        groups.setdefault(key, []).append(remote)
     out: dict[str, date] = {}
-    for rows in groups.values():
-        if len(rows) < 2:
+    numbered: dict[tuple[str, int], list[PluggyTransaction]] = {}
+    plain: dict[tuple[str, float, date], list[PluggyTransaction]] = {}
+    for remote in remotes:
+        description = remote.description.strip().lower()
+        total, number = _total(remote), _number(remote)
+        if total and total > 1 and number:
+            numbered.setdefault((description, total), []).append(remote)
+        else:
+            plain.setdefault((description, remote.amount, remote.date.date()), []).append(remote)
+
+    for rows in numbered.values():
+        for purchase in _amount_clusters(rows):
+            numbers = [_number(r) or 0 for r in purchase]
+            if len(set(numbers)) != len(numbers):
+                # Two purchases look alike: fall back to rows that share a date.
+                by_date: dict[date, list[PluggyTransaction]] = {}
+                for r in purchase:
+                    by_date.setdefault(r.date.date(), []).append(r)
+                groups = [g for g in by_date.values() if len({_number(r) for r in g}) == len(g)]
+            else:
+                groups = [purchase]
+            for group in groups:
+                group_dates = [r.date.date() for r in group]
+                if len(group) < 2 or len(set(group_dates)) == len(group_dates):
+                    continue
+                first = min(group, key=lambda r: _number(r) or 0)
+                base = add_months(first.date.date(), 1 - (_number(first) or 1))
+                for r in group:
+                    target = add_months(base, (_number(r) or 1) - 1)
+                    if target != r.date.date():
+                        out[r.id] = target
+
+    for rows in plain.values():
+        if len(rows) < 2 or not any((r.status or "").upper() == "PENDING" for r in rows):
             continue
         base = rows[0].date.date()
-        numbers = [
-            r.creditCardMetadata.installmentNumber if r.creditCardMetadata else None for r in rows
-        ]
-        if all(n is not None for n in numbers) and len(set(numbers)) > 1:
-            first = min(n for n in numbers if n is not None)
-            for remote, number in zip(rows, numbers, strict=True):
-                assert number is not None
-                if number > first:
-                    out[remote.id] = add_months(base, number - first)
-        elif all(n is None for n in numbers) and any(
-            (r.status or "").upper() == "PENDING" for r in rows
-        ):
-            ordered = sorted(rows, key=lambda r: ((r.status or "").upper() == "PENDING", r.id))
-            for offset, remote in enumerate(ordered[1:], start=1):
-                out[remote.id] = add_months(base, offset)
+        ordered = sorted(rows, key=lambda r: ((r.status or "").upper() == "PENDING", r.id))
+        for offset, remote in enumerate(ordered[1:], start=1):
+            out[remote.id] = add_months(base, offset)
     return out
 
 
@@ -351,11 +390,10 @@ class Synchronizer:
         tx.provider_category_id = remote.categoryId
         tx.provider_id = remote.providerId
         tx.operation_type = remote.operationType
-        tx.status = (
-            TransactionStatus.PENDING
-            if (remote.status or "").upper() == "PENDING"
-            else TransactionStatus.POSTED
-        )
+        pending = (remote.status or "").upper() == "PENDING"
+        if redated is not None and redated <= self.today:
+            pending = False  # an installment moved to a past bill has already been charged
+        tx.status = TransactionStatus.PENDING if pending else TransactionStatus.POSTED
         if created or tx.category_source != CategorySource.USER:
             match = self.categorizer.categorize(
                 tx.description, tx.raw_description, remote.category, remote.operationType
