@@ -49,9 +49,18 @@ transcrição): `backend/.venv/Scripts/pip install -e "backend[audio]"` no Windo
 Ollama (veja "IA") ou uma chave de IA paga. Sem nada disso, ainda dá para buscar e lançar
 alimentos à mão.
 
+## Módulo Agenda
+
+Mostra os próximos 14 dias do seu Google Agenda (somente leitura) e coloca a agenda de amanhã no
+relatório diário e a da próxima semana no semanal. Para conectar, crie no Google Cloud Console
+um projeto com a Google Calendar API, uma tela de permissão OAuth (Externo, publicada) e um ID
+do cliente OAuth do tipo **App para computador**; ponha `GOOGLE_CLIENT_ID` e
+`GOOGLE_CLIENT_SECRET` no `.env` e clique em "Conectar com o Google" em Agenda. O passo a passo
+também aparece na tela.
+
 ## Próximos módulos
 
-- **Agenda** (Google Calendar), tarefas e hábitos, metas de vida, documentos e vencimentos, diário.
+- Tarefas e hábitos, metas de vida, documentos e vencimentos, diário.
 
 O andamento está em [`CLAUDE.md`](CLAUDE.md#status).
 

@@ -342,7 +342,18 @@ tempo viram uma cobrança (troca de plano). Relatório mensal recortado pelo mê
   `app_meta.nutrition_goals`; alimentos próprios em `nutrition_custom_foods`.
 - Relatórios: diário (macros x metas e o que comeu), semanal/mensal (médias e dias na meta).
 
-**Próximo passo:** módulo Agenda (`agenda`, Google Calendar).
+**Agenda ✅** (`app/modules/agenda`, migração 0013, tela em `src/modules/agenda`).
+- `google.py`: OAuth de app instalado (cliente "App para computador", redirect loopback
+  `API_BASE_URL/api/agenda/oauth/callback`, PKCE S256, `state` em `app_meta`), escopo
+  `calendar.readonly`, tokens em `app_meta.agenda_google_token` (nunca em log); refresh
+  automático, `invalid_grant` desconecta e a tela pede para conectar de novo.
+- `sync.py`: lista de agendas (as ocultas no Google começam desmarcadas) e eventos de 14 dias atrás
+  a 90 à frente (`singleEvents=true`), recriados a cada sync (job a cada `AGENDA_SYNC_MINUTES`).
+  Evento de dia inteiro: `end.date` exclusivo vira `end_date` inclusivo.
+- Relatórios: diário mostra a agenda de amanhã; semanal, a próxima semana.
+
+**Próximo passo:** Tarefas e hábitos (`habits`), Metas de vida (`goals`), Documentos
+(`documents`) e Diário (`journal`).
 
 ## Pendências do Máximo
 
@@ -354,13 +365,14 @@ Coisas que só ele pode fazer; o sistema segue funcionando sem elas.
 - **Renda em USD**: cadastrar valor e dia em Finanças › Painel (renda recorrente).
 - **UAZAPI** (relatórios no WhatsApp): preencher `UAZAPI_BASE_URL`, `UAZAPI_TOKEN`,
   `WHATSAPP_REPORT_NUMBER` no `.env`.
-- **Google Agenda**: criar credenciais OAuth (instruções no README quando o módulo existir).
+- **Google Agenda**: criar o cliente OAuth "App para computador" no Google Cloud (passo a passo
+  na tela Agenda e no README), pôr `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` no `.env` e conectar.
 - **IA**: instalar o Ollama e rodar `ollama pull qwen2.5:7b` (grátis), ou pôr a chave do
   Claude/OpenAI no `.env`.
 - **Inter PJ pela API** (se não voltar no Meu Pluggy): criar a integração no app Inter Empresas
   com "Consultar extrato", baixar o certificado e preencher `INTER_*`.
 - **Orçamentos e metas**: definir os limites reais (iFood, gasto do mês, quanto guardar).
-- **Ligar Treino e Alimentação**: `MODULES=finance,training,nutrition` no `.env` (sem a linha,
-  já vêm ligados).
+- **Ligar Treino e Alimentação**: `MODULES=finance,training,nutrition,agenda` no `.env` (sem a
+  linha, já vêm ligados).
 - **Áudio da alimentação**: instalar o Whisper local (`pip install -e "backend[audio]"` no venv)
   e o Ollama, ou pôr uma chave de IA.

@@ -18,8 +18,8 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Meu Hub"
-    # Enabled modules, comma-separated (available: finance, training, nutrition)
-    modules: str = "finance,training,nutrition"
+    # Enabled modules, comma-separated (available: finance, training, nutrition, agenda)
+    modules: str = "finance,training,nutrition,agenda"
 
     database_url: str = f"sqlite:///{DEFAULT_DB_PATH.as_posix()}"
     api_host: str = "127.0.0.1"
@@ -64,6 +64,18 @@ class Settings(BaseSettings):
     anthropic_model: str = "claude-opus-5-5"
     openai_api_key: SecretStr = SecretStr("")
     openai_model: str = ""
+    # Google Calendar (agenda module): OAuth client of type "Desktop app" from Google Cloud.
+    google_client_id: str = ""
+    google_client_secret: SecretStr = SecretStr("")
+    agenda_sync_minutes: int = 30
+    # Public address of the API, used for the OAuth redirect back from Google.
+    api_base_url: str = "http://127.0.0.1:8000"
+    app_base_url: str = "http://127.0.0.1:5173"
+
+    @property
+    def google_configured(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret.get_secret_value())
+
     # Speech to text for the nutrition module: local faster-whisper (pip extra "audio"), or the
     # OpenAI transcription API when OPENAI_API_KEY is set and TRANSCRIBE_PROVIDER allows it.
     transcribe_provider: str = "auto"  # auto | local | openai | off
