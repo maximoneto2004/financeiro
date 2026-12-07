@@ -12,12 +12,17 @@ The API listens on http://127.0.0.1:8000 and the web app on http://127.0.0.1:517
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import os
 import shutil
+import signal
+import socket
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,9 +96,82 @@ def migrate_and_seed(demo: bool, clear_demo: bool) -> None:
         run([str(VENV_PY), "-m", "app.seed", "--clear-demo"], BACKEND)
 
 
+API_PORT = 8000
+WEB_PORT = 5173
+
+
+def port_in_use(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(0.5)
+        return sock.connect_ex(("127.0.0.1", port)) == 0
+
+
+def looks_like_ours(port: int) -> bool:
+    """True if what answers on the port is a leftover API/Vite from this project."""
+    path = "/api/health" if port == API_PORT else "/"
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=2) as response:
+            body = response.read(4096).decode("utf-8", "replace")
+    except (OSError, urllib.error.URLError):
+        return False
+    return '"version"' in body if port == API_PORT else "/@vite/client" in body
+
+
+def pids_on_port(port: int) -> set[int]:
+    pids: set[int] = set()
+    if IS_WINDOWS:
+        out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True)
+        for line in out.stdout.splitlines():
+            parts = line.split()
+            if len(parts) >= 5 and parts[1].endswith(f":{port}") and parts[3] == "LISTENING":
+                pids.add(int(parts[4]))
+    elif shutil.which("lsof"):
+        out = subprocess.run(
+            ["lsof", "-ti", f"tcp:{port}", "-sTCP:LISTEN"], capture_output=True, text=True
+        )
+        pids.update(int(p) for p in out.stdout.split() if p.isdigit())
+    return pids
+
+
+def kill_tree(pid: int) -> None:
+    if IS_WINDOWS:
+        # uvicorn --reload spawns a worker; /T takes the whole tree so no orphan keeps the port.
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
+    else:
+        try:
+            os.killpg(os.getpgid(pid), signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGTERM)
+
+
+def free_ports() -> None:
+    for port in (API_PORT, WEB_PORT):
+        if not port_in_use(port):
+            continue
+        if not looks_like_ours(port):
+            fail(f"A porta {port} está ocupada por outro programa. Feche-o e tente de novo.")
+        log(f"Encerrando uma instância antiga que ficou na porta {port}…")
+        for pid in pids_on_port(port):
+            kill_tree(pid)
+        for _ in range(20):
+            if not port_in_use(port):
+                break
+            time.sleep(0.25)
+        else:
+            fail(f"Não consegui liberar a porta {port}. Feche o processo manualmente.")
+
+
+def spawn(cmd: list[str], cwd: Path) -> subprocess.Popen[bytes]:
+    if IS_WINDOWS:
+        return subprocess.Popen(cmd, cwd=cwd, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+    return subprocess.Popen(cmd, cwd=cwd, start_new_session=True)
+
+
 def start() -> None:
+    free_ports()
     procs = [
-        subprocess.Popen(
+        spawn(
             [
                 str(VENV_PY),
                 "-m",
@@ -105,9 +183,9 @@ def start() -> None:
                 "8000",
                 "--reload",
             ],
-            cwd=BACKEND,
+            BACKEND,
         ),
-        subprocess.Popen([npm(), "run", "dev"], cwd=FRONTEND),
+        spawn([npm(), "run", "dev"], FRONTEND),
     ]
     log("API: http://127.0.0.1:8000/docs  ·  App: http://127.0.0.1:5173")
     log("Ctrl+C para parar.")
@@ -120,7 +198,7 @@ def start() -> None:
     finally:
         for p in procs:
             if p.poll() is None:
-                p.terminate()
+                kill_tree(p.pid)
         for p in procs:
             try:
                 p.wait(timeout=10)
