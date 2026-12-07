@@ -473,10 +473,9 @@ def _income_section(session: Session, start: date) -> Section:
 
 
 def _subscriptions_section(session: Session, as_of: date) -> Section:
+    # Today's detection knows more history; keep what was running at the end of the period.
     charges = [
-        c
-        for c in detect_recurring(session, today=as_of)
-        if c.active and not c.ignored and not c.is_ai
+        c for c in detect_recurring(session) if c.active_on(as_of) and not c.ignored and not c.is_ai
     ]
     tools = ai_spending(session, today=as_of)
     if not charges and not tools:

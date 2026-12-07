@@ -121,6 +121,15 @@ class Charge:
     active: bool
     is_ai: bool
     ignored: bool
+    dates: list[date] = field(default_factory=list)
+
+    def active_on(self, day: date) -> bool:
+        """Whether the charge was running on `day` (for reports about a past period)."""
+        before = [d for d in self.dates if d <= day]
+        if not before:
+            return False
+        cadence = next(c for c in CADENCES if c.key == self.cadence)
+        return (day - before[-1]).days <= cadence.max_days + 10
 
 
 @dataclass
@@ -337,6 +346,17 @@ def detect_recurring(
                 continue
             cadence, average = found
             charges.append(_charge(charge_key, band, cadence, average, today, paths, overrides))
+    # One active price band of a brand needs no "(R$ ...)" in its name.
+    bands: dict[str, int] = {}
+    for c in charges:
+        if " #" in c.key and c.active:
+            base = c.key.split(" #")[0]
+            bands[base] = bands.get(base, 0) + 1
+    for c in charges:
+        base = c.key.split(" #")[0]
+        has_custom = c.key in overrides and overrides[c.key].name
+        if " #" in c.key and bands.get(base, 0) <= 1 and not has_custom:
+            c.name = c.name.rsplit(" (", 1)[0]
     charges.sort(key=lambda c: (not c.active, c.ignored, -c.monthly_cents))
     return charges
 
@@ -372,6 +392,7 @@ def _charge(
         active=(today - last[0]).days <= cadence.max_days + 10,
         is_ai=is_ai,
         ignored=bool(override and override.ignored),
+        dates=[r[0] for r in rows],
     )
 
 

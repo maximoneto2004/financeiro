@@ -255,5 +255,6 @@ def test_plan_change_is_one_charge(
         )
     session.commit()
     adobe = [c for c in detect_recurring(session) if c.key.startswith("adobe")]
-    assert len(adobe) == 1 and adobe[0].monthly_cents == 2190
+    assert len(adobe) == 1 and adobe[0].monthly_cents == 2190 and adobe[0].name == "Adobe"
+    assert adobe[0].active_on(date(2026, 11, 30)) and not adobe[0].active_on(date(2026, 8, 1))
     assert _pretty("Pg Br Did Telefonia Campinas Bra") == "Did Telefonia"
