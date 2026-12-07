@@ -43,9 +43,22 @@ class Settings(BaseSettings):
     uazapi_token: SecretStr = SecretStr("")
     whatsapp_report_number: str = ""
 
+    # Reports (phase 7): which ones run on their own, and when (local time).
+    reports_dir: str = (REPO_ROOT / "data" / "reports").as_posix()
+    reports_auto: str = "daily,weekly,monthly"
+    report_daily_hour: int = 21
+    report_weekly_day: str = "sun"  # mon..sun, the week ends on this day
+    report_weekly_hour: int = 20
+    report_monthly_day: int = 1  # covers the previous month
+    report_monthly_hour: int = 9
+
     @property
     def module_keys(self) -> set[str]:
         return {key.strip().lower() for key in self.modules.split(",") if key.strip()}
+
+    @property
+    def reports_auto_kinds(self) -> set[str]:
+        return {k.strip().lower() for k in self.reports_auto.split(",") if k.strip()}
 
     @property
     def pluggy_item_id_list(self) -> list[str]:

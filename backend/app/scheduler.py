@@ -28,6 +28,9 @@ def start_scheduler(settings: Settings, modules: Iterable[Module]) -> None:
     for module in modules:
         if module.register_jobs:
             module.register_jobs(scheduler, settings)
+    from app.reports.jobs import register_report_jobs
+
+    register_report_jobs(scheduler, settings)
     scheduler.start()
     _scheduler = scheduler
 

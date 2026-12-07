@@ -13,7 +13,7 @@ data/
 *.csv
 *.xlsx
 extratos/
-reports/
+/reports/
 # Fixtures fictícias de teste podem ser versionadas
 !backend/tests/fixtures/**
 

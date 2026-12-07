@@ -9,12 +9,15 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+
+if TYPE_CHECKING:
+    from app.reports.blocks import ReportContext, Section
 
 
 @dataclass(frozen=True)
@@ -33,6 +36,8 @@ class Module:
     seed: Callable[[Session, SeedOptions], list[str]] | None = None
     """Seeds defaults/demo data; returns human-readable log lines."""
     import_models: Callable[[], None] | None = None
+    report_sections: Callable[[Session, ReportContext], list[Section]] | None = None
+    """Sections this module adds to the daily/weekly/monthly PDF reports."""
 
 
 def all_modules() -> list[Module]:

@@ -11,6 +11,7 @@ from app import __version__
 from app.api.core import router as core_router
 from app.config import get_settings
 from app.modules import enabled_modules
+from app.reports.api import router as reports_router
 from app.scheduler import start_scheduler, stop_scheduler
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -39,6 +40,7 @@ def create_app(*, with_scheduler: bool = True) -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(core_router)
+    app.include_router(reports_router)
     for module in enabled_modules(settings):
         for router in module.routers:
             app.include_router(router)

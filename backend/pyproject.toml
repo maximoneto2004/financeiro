@@ -13,6 +13,7 @@ dependencies = [
     "httpx>=0.29",
     "apscheduler>=3.11,<4",
     "tzdata>=2025.1",  # IANA timezones on Windows
+    "fpdf2>=2.8",  # PDF reports, pure Python
 ]
 
 [project.optional-dependencies]

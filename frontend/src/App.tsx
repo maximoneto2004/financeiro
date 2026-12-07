@@ -9,7 +9,7 @@ import { allModules } from "./modules/registry";
 export default function App() {
   const health = useQuery({ queryKey: ["health"], queryFn: coreApi.health });
   const enabled = new Set(health.data?.modules.map((m) => m.key) ?? []);
-  const modules = health.data ? allModules.filter((m) => enabled.has(m.key)) : [];
+  const modules = health.data ? allModules.filter((m) => m.core || enabled.has(m.key)) : [];
   const pages = modules.flatMap((m) => m.pages);
   const [route] = useHashRoute(pages[0]?.route ?? "financas");
   const [owner, setOwner] = useState<Owner>("all");

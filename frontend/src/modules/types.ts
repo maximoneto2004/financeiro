@@ -17,5 +17,7 @@ export interface ModulePage {
 export interface FrontendModule {
   key: string;
   label: string;
+  /** Hub-level pages, always on (not listed in MODULES). */
+  core?: boolean;
   pages: ModulePage[];
 }

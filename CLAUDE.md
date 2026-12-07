@@ -83,8 +83,7 @@ Contas do Máximo no módulo Finanças: Banco Inter PF, Banco Inter PJ (MEI) e P
 - `budgets`: id, category_id, month (AAAA-MM), limit_cents
 - `sync_runs`: id, started_at, finished_at, status, items_synced, new_transactions, error
 - Também: `recurring_incomes`, `monthly_goals`, `funds`, `fund_movements`, `manual_assets`,
-  `net_worth_goals`, `net_worth_snapshots`, `recurring_charges`, `pluggy_items`. Planejado: envios de
-  relatório (Fase 7).
+  `net_worth_goals`, `net_worth_snapshots`, `recurring_charges`, `pluggy_items`. Núcleo: `report_runs`.
 
 ## Regras de negócio obrigatórias
 
@@ -280,7 +279,28 @@ aceita retirada maior que o saldo.
   regras padrão; totais mês/ano e só IA; renomear/ignorar em `recurring_charges`.
 - Frontend: páginas Assinaturas e Importar.
 
-**Próximo passo:** Fase 7 — relatórios em PDF e WhatsApp.
+**Correção de parcelas e assinaturas ✅** (`installment_dates` em `sync.py`, migração 0009):
+parcelas que a Pluggy manda todas na data da compra (as futuras como pendentes) vão para n-1 meses
+depois; `provider_date`, `installment_number/total` guardados; a sync do cartão não corta em hoje;
+releitura completa única (`app_meta.finance_full_resync_v1`). Assinaturas: chave por marca
+(`BRANDS` em `recurring.py`), sem prefixo de adquirente nem cidade; marcas conhecidas e a categoria
+Assinaturas aceitam "3 dos últimos 4 meses" e faixas de preço; IA sempre listada mês a mês.
+
+**Fase 7 ✅** Relatórios em PDF (`app/reports/`, núcleo do hub, migração 0010).
+- Cada módulo contribui com `Module.report_sections(session, ctx) -> list[Section]` usando os
+  blocos de `reports/blocks.py` (Metrics, Bars, Table, Progress, Note); `reports/pdf.py` desenha
+  com fpdf2 (fontes nativas Latin-1, `clean()` troca símbolos fora disso).
+- Diário (dia, movimentações, ritmo, alertas, iFood), semanal (categorias, maiores gastos,
+  cobranças da próxima semana), mensal (visão geral, PF × PJ, orçamentos, delivery, renda em USD,
+  assinaturas e IA, patrimônio e metas, maiores gastos). Mensal no dia 1 cobre o mês anterior.
+- PDFs em `data/reports/`, histórico em `report_runs`; envio por `reports/whatsapp.py` (UAZAPI
+  `POST /send/media`, header `token`, documento em data URI base64; conferido na doc pública
+  em 2026-12-07, confirmar com a instância dele). Agendamento em `reports/jobs.py` pelas
+  `REPORT_*` do `.env`.
+- API `/api/reports` (histórico, `POST /{kind}`, `/preview/{kind}`, `/{id}/pdf`); página Hub ›
+  Relatórios (módulo de frontend `hub`, sempre ligado).
+
+**Próximo passo:** Fase 8 — Inter PJ (preparar), MCP local, Ollama.
 
 ## Pendências do Máximo
 
