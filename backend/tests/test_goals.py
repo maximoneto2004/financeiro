@@ -1,15 +1,18 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app import clock
-from app.modules.finance.defaults import category_paths, ensure_default_categories
-from app.modules.finance.goals import ensure_default_net_worth_goals
-from app.modules.finance.models import Account, AccountType, OwnerType, Source, Transaction
+from app.modules import SeedOptions
+from app.modules.goals.models import Goal, GoalKind
+from app.modules.goals.progress import progress
+from app.modules.goals.report import report_sections
+from app.modules.goals.seed import seed
+from app.reports.blocks import Progress, ReportContext, ReportKind
 
-TODAY = date(2026, 12, 10)
+TODAY = date(2026, 12, 7)
 
 
 @pytest.fixture(autouse=True)
@@ -17,109 +20,75 @@ def fixed_today(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(clock, "today", lambda: TODAY)
 
 
-@pytest.fixture
-def paths(session: Session) -> dict[str, int]:
-    ensure_default_categories(session)
-    ensure_default_net_worth_goals(session)
-    acc = Account(
-        external_id="pf",
-        institution="Banco X",
-        name="PF",
-        type=AccountType.CHECKING,
-        owner_type=OwnerType.PF,
-        source=Source.MANUAL,
-        balance_cents=1_500_000,
+def test_number_progress_works_downwards_and_pace() -> None:
+    goal = Goal(
+        title="Peso",
+        kind=GoalKind.NUMBER,
+        start_value=90,
+        target_value=80,
+        current_value=88,
+        status="active",
+        created_on=TODAY - timedelta(days=50),
+        target_date=TODAY + timedelta(days=50),
     )
-    session.add(acc)
-    session.flush()
-    p = category_paths(session)
-    for day, cents, cat in (
-        (date(2026, 12, 2), -25_000, "Alimentação/Delivery"),
-        (date(2026, 12, 3), -10_000, "Alimentação/Mercado"),
-        (date(2026, 12, 5), 500_000, "Receitas"),
-    ):
-        session.add(
-            Transaction(
-                external_id=f"t{day}",
-                account_id=acc.id,
-                date=day,
-                amount_cents=cents,
-                description="x",
-                category_id=p[cat],
-                source=Source.MANUAL,
-            )
-        )
+    goal.milestones = []
+    p = progress(goal, TODAY)
+    assert p.share == pytest.approx(0.2)
+    assert p.expected == pytest.approx(0.5)
+    assert p.pace == "behind"
+    goal.current_value = 84
+    assert progress(goal, TODAY).pace == "ahead"
+    goal.target_date = TODAY - timedelta(days=1)
+    assert progress(goal, TODAY).pace == "late"
+
+
+def test_goal_api_milestones_complete_the_goal(client: TestClient, session: Session) -> None:
+    seed(session, SeedOptions())
     session.commit()
-    return p
+    assert all(g["demo"] for g in client.get("/api/goals").json())
 
-
-def test_budgets_carry_forward_and_roll_up_children(
-    client: TestClient, paths: dict[str, int]
-) -> None:
-    client.put(
-        "/api/finance/budgets",
-        json={
-            "category_id": paths["Alimentação/Delivery"],
-            "limit_cents": 30_000,
-            "month": "2026-11",
-        },
-    )
-    client.put(
-        "/api/finance/budgets",
-        json={"category_id": paths["Alimentação"], "limit_cents": 30_000, "month": "2026-12"},
-    )
-    lines = {b["category_name"]: b for b in client.get("/api/finance/budgets").json()}
-    assert lines["Delivery"]["spent_cents"] == 25_000
-    assert lines["Delivery"]["status"] == "warning"
-    assert lines["Delivery"]["inherited_from"] == "2026-11"
-    assert lines["Alimentação"]["spent_cents"] == 35_000
-    assert lines["Alimentação"]["status"] == "over"
-
-    # Zero removes the limit from that month on.
-    client.put(
-        "/api/finance/budgets",
-        json={"category_id": paths["Alimentação"], "limit_cents": 0},
-    )
-    names = {b["category_name"] for b in client.get("/api/finance/budgets").json()}
-    assert names == {"Delivery"}
-
-
-def test_goals_overview_net_worth_levels(client: TestClient, paths: dict[str, int]) -> None:
-    client.put(
-        "/api/finance/goals/monthly", json={"max_spend_cents": 70_000, "save_target_cents": 200_000}
-    )
-    client.post("/api/finance/assets", json={"name": "Investimentos", "value_cents": 600_000})
-    body = client.get("/api/finance/goals").json()
-
-    monthly = body["monthly"]
-    assert monthly["spent_cents"] == 35_000
-    assert monthly["spend_share"] == 50
-    assert monthly["saved_cents"] == 465_000
-    assert monthly["save_share"] == 232
-
-    nw = body["net_worth"]
-    assert nw["value_cents"] == 2_100_000
-    assert nw["level"] == 1
-    assert nw["next_goal"]["target_cents"] == 3_000_000
-    assert nw["next_goal"]["share"] == 70
-    assert nw["goals"][0]["achieved_at"] == "2026-12-10"
-    assert nw["history"] == [["2026-12-10", 2_100_000]]
-
-
-def test_funds_and_movements(client: TestClient, paths: dict[str, int]) -> None:
-    fund = client.post(
-        "/api/finance/funds", json={"name": "Reserva de emergência", "target_cents": 1_000_000}
+    goal = client.post(
+        "/api/goals",
+        json={"title": "Tirar o passaporte", "area": "Viagem", "milestones": ["Agendar", "Ir"]},
     ).json()
-    client.post(f"/api/finance/funds/{fund['id']}/movements", json={"amount_cents": 300_000})
-    status = client.post(
-        f"/api/finance/funds/{fund['id']}/movements",
-        json={"amount_cents": -50_000, "note": "saque"},
+    assert [g["title"] for g in client.get("/api/goals").json()] == ["Tirar o passaporte"]
+    first, second = goal["milestones"]
+    r = client.post(f"/api/goals/{goal['id']}/milestones/{first['id']}/done", json={"done": True})
+    assert r.json()["share"] == 0.5 and r.json()["status"] == "active"
+    r = client.post(f"/api/goals/{goal['id']}/milestones/{second['id']}/done", json={"done": True})
+    assert r.json()["status"] == "done" and r.json()["done_on"] == TODAY.isoformat()
+    r = client.post(f"/api/goals/{goal['id']}/milestones/{second['id']}/done", json={"done": False})
+    assert r.json()["status"] == "active" and r.json()["done_on"] is None
+
+
+def test_number_goal_values(client: TestClient) -> None:
+    bad = client.post("/api/goals", json={"title": "x", "kind": "number", "start_value": 1})
+    assert bad.status_code == 422
+    goal = client.post(
+        "/api/goals",
+        json={"title": "Correr", "kind": "number", "start_value": 3, "target_value": 10},
     ).json()
-    assert status["balance_cents"] == 250_000
-    assert status["share"] == 25
-    movements = client.get(f"/api/finance/funds/{fund['id']}/movements").json()
-    assert [m["amount_cents"] for m in movements] == [-50_000, 300_000]
-    too_much = client.post(
-        f"/api/finance/funds/{fund['id']}/movements", json={"amount_cents": -300_000}
-    )
-    assert too_much.status_code == 422
+    assert goal["current_value"] == 3
+    gid = goal["id"]
+    client.post(f"/api/goals/{gid}/value", json={"value": 5})
+    # an older value does not replace the latest one
+    old = client.post(
+        f"/api/goals/{gid}/value",
+        json={"value": 4, "day": (TODAY - timedelta(days=10)).isoformat()},
+    ).json()
+    assert old["current_value"] == 5
+    done = client.post(f"/api/goals/{gid}/value", json={"value": 10}).json()
+    assert done["status"] == "done"
+    last = done["checkpoints"][-1]["id"]
+    undone = client.delete(f"/api/goals/{gid}/checkpoints/{last}").json()
+    assert undone["status"] == "active" and undone["current_value"] == 5
+
+
+def test_report_lists_active_goals(client: TestClient, session: Session) -> None:
+    client.post("/api/goals", json={"title": "Aprender inglês", "milestones": ["A", "B"]})
+    ctx = ReportContext(ReportKind.MONTHLY, date(2026, 11, 1), date(2026, 12, 1), TODAY)
+    sections = report_sections(session, ctx)
+    assert sections[0].title == "Metas de vida"
+    assert isinstance(sections[0].blocks[0], Progress)
+    daily = ReportContext(ReportKind.DAILY, TODAY, TODAY + timedelta(days=1), TODAY)
+    assert report_sections(session, daily) == []

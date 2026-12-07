@@ -1,5 +1,6 @@
 import { agendaModule } from "./agenda";
 import { financeModule } from "./finance";
+import { goalsModule } from "./goals";
 import { habitsModule } from "./habits";
 import { hubModule } from "./hub";
 import { nutritionModule } from "./nutrition";
@@ -13,5 +14,6 @@ export const allModules: FrontendModule[] = [
   trainingModule,
   nutritionModule,
   habitsModule,
+  goalsModule,
   hubModule,
 ];
