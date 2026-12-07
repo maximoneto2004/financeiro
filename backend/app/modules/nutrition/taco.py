@@ -40,8 +40,11 @@ SYNONYMS: dict[str, str] = {
     "pao frances": "pao trigo frances",
     "pao de sal": "pao trigo frances",
     "pao careca": "pao trigo frances",
-    "ovo": "ovo galinha inteiro",
-    "ovos": "ovo galinha inteiro",
+    "ovo": "ovo galinha inteiro cozido",
+    "ovos": "ovo galinha inteiro cozido",
+    "peixe": "pescada file frito",
+    "tomate": "tomate com semente cru",
+    "carne": "carne bovina contra file grelhado",
     "ovo frito": "ovo galinha inteiro frito",
     "ovo cozido": "ovo galinha inteiro cozido",
     "ovo mexido": "ovo galinha inteiro frito",
@@ -90,6 +93,16 @@ PHRASES: tuple[tuple[str, str], ...] = (
     ("ovo", "ovo galinha inteiro"),
     ("ovos", "ovo galinha inteiro"),
 )
+
+# Usually eaten cooked: raw items rank lower unless the query says "cru".
+COOKED_CATEGORIES = {
+    "Carnes e derivados",
+    "Pescados e frutos do mar",
+    "Ovos e derivados",
+    "Cereais e derivados",
+    "Leguminosas e derivados",
+}
+RAW_WORDS = {"cru", "crua", "crus", "cruas"}
 
 STOP = {"de", "da", "do", "das", "dos", "com", "e", "um", "uma", "a", "o", "em", "no", "na"}
 
@@ -155,6 +168,16 @@ def search(query: str, limit: int = 8, extra: tuple[Food, ...] = ()) -> list[Foo
         for f, words in (*_index(), *((c, tuple(_words(c.name))) for c in extra))
     ]
     scored = [(s, f) for s, f in scored if s > 0.3]
+    if not RAW_WORDS & set(terms):
+        scored = [
+            (
+                s - 0.3
+                if f.category in COOKED_CATEGORIES and RAW_WORDS & set(_words(f.name))
+                else s,
+                f,
+            )
+            for s, f in scored
+        ]
     scored.sort(key=lambda sf: (-sf[0], len(sf[1].name)))
     return [f for _, f in scored[:limit]]
 
