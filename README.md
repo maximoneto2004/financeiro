@@ -3,7 +3,8 @@
 Uma central pessoal que roda **só no seu computador**, organizada em módulos. O primeiro é
 **Finanças**: junta as contas bancárias (via Open Finance, pelo [Meu Pluggy](https://meu.pluggy.ai)),
 categoriza os gastos, separa pessoa física (PF) de pessoa jurídica (PJ) e mostra para onde o
-dinheiro está indo. Depois vêm Treino, Alimentação (registro por áudio), Agenda, hábitos e mais.
+dinheiro está indo. Além dele: Treino, Alimentação (registro por áudio), Agenda, Hábitos e
+tarefas, Metas de vida, Documentos e vencimentos e Diário, tudo reunido na página **Hoje**.
 
 Qualquer pessoa pode clonar e usar: nada pessoal fica no código, tudo é configurado no `.env`, e
 você liga só os módulos que quiser (`MODULES=finance`).
@@ -58,9 +59,41 @@ do cliente OAuth do tipo **App para computador**; ponha `GOOGLE_CLIENT_ID` e
 `GOOGLE_CLIENT_SECRET` no `.env` e clique em "Conectar com o Google" em Agenda. O passo a passo
 também aparece na tela.
 
-## Próximos módulos
+## Módulo Hábitos e tarefas
 
-- Tarefas e hábitos, metas de vida, documentos e vencimentos, diário.
+Hábitos diários ou só em alguns dias da semana, de marcar ou de contar (ex.: 8 copos de água),
+com sequência atual, melhor sequência, aproveitamento dos últimos 30 dias e um mapa dos últimos
+3 meses (dá para marcar dias que passaram). Tarefas com prazo e prioridade, separadas em
+atrasadas, com prazo e sem prazo. O relatório diário mostra o que foi cumprido e as tarefas que
+vencem; o semanal e o mensal, o aproveitamento de cada hábito.
+
+## Módulo Metas de vida
+
+Metas por área (saúde, carreira, viagem…) medidas por **etapas**, por **número** (de 3 km para
+10 km, de 90 kg para 80 kg) ou feitas de uma vez. Com prazo, o app compara o progresso com o
+esperado para hoje e diz se você está adiantado, no ritmo ou atrasado. Completar a última etapa
+ou chegar ao número conclui a meta sozinho.
+
+## Módulo Documentos e vencimentos
+
+CNH, passaporte, garantias, seguros e contratos com data de validade, quantos dias antes avisar,
+onde está guardado e um anexo opcional (PDF ou foto, guardado em `data/documents`). O relatório
+diário lembra nos dias certos (no primeiro aviso, 30, 15, 7, 3 e 1 dia antes e semanalmente
+depois de vencido); o semanal e o mensal listam o que vence nas próximas semanas.
+
+## Módulo Diário
+
+Uma entrada por dia com humor, energia, texto livre e tags, uma pergunta do dia para inspirar,
+busca, gráfico de humor, humor por dia da semana e "neste dia" (o que você escreveu há 1 mês,
+6 meses, 1 ano). Os relatórios mostram só o humor médio e quantos dias você escreveu, nunca o
+texto.
+
+## Página Hoje
+
+A página inicial junta um cartão por módulo ligado: dinheiro do mês e previsão, agenda do dia,
+hábitos para marcar, tarefas que vencem, treinos da semana, calorias do dia, metas que precisam
+de atenção, documentos vencendo e o humor do dia. Os relatórios semanal e mensal abrem com os
+**destaques** de todos os módulos.
 
 O andamento está em [`CLAUDE.md`](CLAUDE.md#status).
 
@@ -142,7 +175,7 @@ No Claude Code: `claude mcp add meu-hub -- <python do venv> -m app.mcp_server`.
 backend/    API em FastAPI, SQLAlchemy, Alembic e SQLite (app/modules/<módulo>)
 frontend/   React, Vite, TypeScript e Tailwind (src/modules/<módulo>)
 scripts/    dev.py (sobe tudo), check.py (qualidade) e abrir.py (atalho)
-data/       banco local (ignorado pelo Git)
+data/       banco, relatórios e anexos locais (ignorados pelo Git)
 ```
 
 ## Privacidade

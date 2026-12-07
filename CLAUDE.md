@@ -352,8 +352,33 @@ tempo viram uma cobrança (troca de plano). Relatório mensal recortado pelo mê
   Evento de dia inteiro: `end.date` exclusivo vira `end_date` inclusivo.
 - Relatórios: diário mostra a agenda de amanhã; semanal, a próxima semana.
 
-**Próximo passo:** Tarefas e hábitos (`habits`), Metas de vida (`goals`), Documentos
-(`documents`) e Diário (`journal`).
+**Hábitos e tarefas ✅** (`app/modules/habits`, migração 0014): `habits_habits` (alvo por dia,
+dias da semana em bitmask seg=bit 0, unidade), `habits_checkins` (contagem por dia, única por
+hábito e dia), `habits_tasks` (prazo, prioridade, `done_at`). `stats.py`: dia não programado não
+quebra sequência e hoje só conta depois de feito; aproveitamento de 30 dias sem contar hoje.
+Marcar um dia anterior à criação estende o histórico. Demo fictícia some no primeiro hábito real.
+
+**Metas de vida ✅** (`app/modules/goals`, migração 0015, tabelas `goals_*`, chaves de cache
+`life-goals` no front para não colidir com as metas de Finanças): tipos etapas / número (sobe ou
+desce) / única; `progress.py` compara com o esperado pela data (±10 pp = no ritmo). Última etapa
+ou valor alvo conclui sozinho; desfazer reabre. Valores antigos não substituem o mais recente.
+
+**Documentos ✅** (`app/modules/documents`, migração 0016): validade, `remind_days`, anexo em
+`DOCUMENTS_DIR` (padrão `data/documents`, nome `<id>-<arquivo>`, base64 como no importador,
+15 MB). Diário lembra só em dias marcados (`status.nudge_today`); semanal 30 dias, mensal 90.
+
+**Diário ✅** (`app/modules/journal`, migração 0017): uma entrada por dia (humor e energia 1–5,
+texto, tags), pergunta do dia, "neste dia" (1 e 6 meses, 1 e 2 anos), estatísticas e busca.
+Relatórios só com números, nunca o texto.
+
+**Página Hoje ✅**: módulo `hub` vem primeiro no menu e `#/hoje` é a página inicial; cada módulo
+de frontend exporta `today` (cartões em `<módulo>/TodayCard.tsx`) e cada cartão busca os próprios
+dados (nenhum acoplamento no backend). Relatórios semanal/mensal abrem com "Destaques": as
+`Metric(..., highlight=True)` de cada módulo (`reports/service._with_highlights`, só com 2+
+módulos).
+
+**Próximo passo:** testar tudo no PC; depois, ideias do item 14 (multiusuário) ou o que o
+Máximo pedir.
 
 ## Pendências do Máximo
 
@@ -372,7 +397,10 @@ Coisas que só ele pode fazer; o sistema segue funcionando sem elas.
 - **Inter PJ pela API** (se não voltar no Meu Pluggy): criar a integração no app Inter Empresas
   com "Consultar extrato", baixar o certificado e preencher `INTER_*`.
 - **Orçamentos e metas**: definir os limites reais (iFood, gasto do mês, quanto guardar).
-- **Ligar Treino e Alimentação**: `MODULES=finance,training,nutrition,agenda` no `.env` (sem a
-  linha, já vêm ligados).
+- **Ligar os módulos novos**: se o `.env` tiver a linha `MODULES=`, trocar por
+  `MODULES=finance,training,nutrition,agenda,habits,goals,documents,journal` (sem a linha, todos
+  já vêm ligados).
+- **Cadastrar o que é dele**: hábitos, tarefas, metas de vida e documentos (CNH, passaporte,
+  garantias). Os exemplos fictícios somem sozinhos no primeiro cadastro real de cada módulo.
 - **Áudio da alimentação**: instalar o Whisper local (`pip install -e "backend[audio]"` no venv)
   e o Ollama, ou pôr uma chave de IA.
