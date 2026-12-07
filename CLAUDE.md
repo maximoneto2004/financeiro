@@ -239,4 +239,17 @@ em `pluggy_items.last_error` e aparece na tela.
 - Frontend: página Transações com filtros, edição inline, notas, seleção em massa, sugestão de
   regra e painel de transferências a conferir.
 
-**Próximo passo:** Fase 4 — dashboard e previsão.
+**Fase 4 ✅** Painel e previsão (`insights.py`, `dashboard_api.py`, `fx.py`).
+- `GET /api/finance/dashboard?month=&owner=`: mês × anterior, categorias (nível de cima, com mês
+  anterior), 12 meses, PF × PJ, maiores gastos, card do delivery/iFood (limite = orçamento da
+  categoria Alimentação › Delivery), previsão e rendas recorrentes.
+- Previsão: ritmo diário = mistura do ritmo do mês (peso dias decorridos/dias do mês) com a média
+  diária dos 3 meses anteriores; renda prevista ainda não recebida entra no dia esperado.
+- Renda recorrente (`recurring_incomes`, CRUD em `/api/finance/recurring-incomes`): USD convertido
+  pela PTAX venda (BCB Olinda, cache de 6 h em `app_meta`, usa a última salva se offline). A
+  entrada real é casada automaticamente (±20% do valor, de 5 dias antes a 7 depois, mesmo PF/PJ,
+  texto opcional) e mostra o câmbio efetivo.
+- O sandbox da nuvem não acessa olinda.bcb.gov.br: o formato foi implementado pela documentação e
+  testado com mock; confirmar no PC.
+
+**Próximo passo:** Fase 5 — orçamentos e metas.
