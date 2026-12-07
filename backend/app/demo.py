@@ -12,8 +12,13 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app import clock
-from app.defaults import CARD_BILL_PAYMENT, INTERNAL_TRANSFER, UNCATEGORIZED
-from app.models import Account, AccountType, Category, OwnerType, Source, Transaction
+from app.defaults import (
+    CARD_BILL_PAYMENT,
+    INTERNAL_TRANSFER,
+    UNCATEGORIZED,
+    category_paths,
+)
+from app.models import Account, AccountType, OwnerType, Source, Transaction
 
 DEMO_PREFIX = "demo-"
 MONTHS_OF_HISTORY = 4
@@ -56,17 +61,6 @@ class _Ctx:
         )
 
 
-def _category_paths(session: Session) -> dict[str, int]:
-    """Map "Parent/Child" and top-level "Name" paths to category ids."""
-    rows = session.scalars(select(Category)).all()
-    by_id = {c.id: c for c in rows}
-    paths: dict[str, int] = {}
-    for c in rows:
-        parent = by_id.get(c.parent_id) if c.parent_id else None
-        paths[f"{parent.name}/{c.name}" if parent else c.name] = c.id
-    return paths
-
-
 def _month_starts(today: date, count: int) -> list[date]:
     starts = []
     year, month = today.year, today.month
@@ -95,7 +89,7 @@ def clear_demo_data(session: Session) -> None:
 def seed_demo_data(session: Session, today: date | None = None) -> int:
     """Create demo accounts and transactions. Returns the number of transactions created."""
     today = today or clock.today()
-    ctx = _Ctx(session, random.Random(2026), _category_paths(session), today)
+    ctx = _Ctx(session, random.Random(2026), category_paths(session), today)
 
     def account(key: str, inst: str, name: str, kind: AccountType, owner: OwnerType) -> Account:
         acc = Account(

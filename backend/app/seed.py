@@ -12,7 +12,7 @@ import argparse
 from sqlalchemy import select
 
 from app.db import SessionLocal
-from app.defaults import ensure_default_categories
+from app.defaults import ensure_default_categories, ensure_default_rules
 from app.demo import clear_demo_data, has_demo_data, seed_demo_data
 from app.models import Account, Category
 
@@ -30,6 +30,9 @@ def main() -> None:
         fresh_database = session.scalar(select(Category.id)) is None
         created = ensure_default_categories(session)
         print(f"Categorias padrão: {created} criadas")
+        rules = ensure_default_rules(session)
+        if rules:
+            print(f"Regras padrão: {rules} criadas (IA, iFood)")
 
         if args.clear_demo:
             clear_demo_data(session)
