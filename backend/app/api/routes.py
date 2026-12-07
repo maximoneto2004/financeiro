@@ -3,13 +3,14 @@
 from datetime import date
 
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy import Select, func, select, text
 
 from app import __version__, clock
 from app.api.deps import OwnerFilter, SessionDep
 from app.config import get_settings
 from app.demo import has_demo_data
-from app.models import Account, Category, CategoryKind, Transaction
+from app.models import Account, Category, CategoryKind, OwnerType, Transaction
 from app.schemas import AccountOut, CategoryOut, HealthOut, MonthSummaryOut, TransactionOut
 
 router = APIRouter(prefix="/api")
@@ -111,3 +112,25 @@ def month_summary(
         expense_cents=-int(expense),
         transaction_count=int(count),
     )
+
+
+class AccountUpdate(BaseModel):
+    name: str | None = None
+    owner_type: OwnerType | None = None
+    active: bool | None = None
+
+
+@router.patch("/accounts/{account_id}", response_model=AccountOut)
+def update_account(account_id: int, body: AccountUpdate, session: SessionDep) -> Account:
+    account = session.get(Account, account_id)
+    if account is None:
+        raise HTTPException(404, "Conta não encontrada")
+    if body.name is not None:
+        account.name = body.name
+    if body.owner_type is not None:
+        account.owner_type = body.owner_type
+        account.owner_locked = True  # syncs stop guessing PF/PJ for this account
+    if body.active is not None:
+        account.active = body.active
+    session.commit()
+    return account

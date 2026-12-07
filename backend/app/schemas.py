@@ -1,6 +1,6 @@
 """Pydantic response models."""
 
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
 
@@ -28,6 +28,8 @@ class AccountOut(ORMModel):
     owner_type: OwnerType
     source: Source
     active: bool
+    balance_cents: int | None
+    balance_updated_at: datetime | None
 
 
 class CategoryOut(ORMModel):

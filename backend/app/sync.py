@@ -1,0 +1,383 @@
+"""Pluggy synchronization: items -> accounts -> transactions, recorded in `sync_runs`.
+
+Rules this module guarantees:
+- Deduplication by external_id (the Pluggy transaction id); re-running never duplicates.
+- A category the user set by hand (category_source=user) is never overwritten.
+- Data refreshes at Pluggy about once every 24h, so a manual sync is skipped when no item has
+  new data since the last successful run.
+- Expired authorizations are detected and stored so the UI can warn about them.
+- Nothing sensitive is logged: only counts and ids.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import threading
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import clock
+from app.categorize import Categorizer
+from app.config import Settings
+from app.demo import clear_demo_data, has_demo_data
+from app.models import (
+    Account,
+    AccountType,
+    CategorySource,
+    OwnerType,
+    PluggyItemState,
+    Source,
+    SyncRun,
+    SyncStatus,
+    Transaction,
+    TransactionStatus,
+)
+from app.pluggy.client import PluggyAPIError, PluggyClient
+from app.pluggy.schemas import PluggyAccount, PluggyItem, PluggyTransaction
+
+log = logging.getLogger(__name__)
+
+EXPIRED_CODES = {"USER_AUTHORIZATION_EXPIRED", "USER_AUTHORIZATION_REVOKED"}
+PJ_HINTS = re.compile(r"\b(pj|empresas?|business|mei|ltda|cnpj)\b", re.IGNORECASE)
+MIN_INTERVAL = timedelta(hours=24)
+
+_lock = threading.Lock()
+
+
+class SyncBusyError(Exception):
+    pass
+
+
+@dataclass
+class ItemResult:
+    item_id: str
+    ok: bool
+    expired: bool = False
+    accounts: int = 0
+    new_transactions: int = 0
+    updated_transactions: int = 0
+    error: str | None = None
+
+
+@dataclass
+class SyncResult:
+    run_id: int
+    status: SyncStatus
+    message: str
+    items: list[ItemResult] = field(default_factory=list)
+
+
+def to_cents(value: float | None) -> int:
+    if value is None:
+        return 0
+    return int(Decimal(str(value)).quantize(Decimal("0.01"), ROUND_HALF_UP) * 100)
+
+
+def signed_cents(tx: PluggyTransaction) -> int:
+    """Negative = money out. Pluggy's `type` is authoritative (card charges come positive)."""
+    cents = abs(to_cents(tx.amount))
+    return -cents if tx.type.upper() == "DEBIT" else cents
+
+
+def is_item_expired(item: PluggyItem) -> bool:
+    code = item.error.code if item.error else None
+    if code in EXPIRED_CODES or item.executionStatus in EXPIRED_CODES:
+        return True
+    return bool(item.consentExpiresAt and item.consentExpiresAt <= datetime.now(UTC))
+
+
+def guess_owner(account: PluggyAccount, connector_name: str | None) -> OwnerType:
+    digits = re.sub(r"\D", "", account.taxNumber or "")
+    if len(digits) == 14:
+        return OwnerType.PJ
+    if len(digits) == 11:
+        return OwnerType.PF
+    text = " ".join(filter(None, [connector_name, account.name, account.marketingName]))
+    return OwnerType.PJ if PJ_HINTS.search(text) else OwnerType.PF
+
+
+def institution_name(account: PluggyAccount, connector_name: str | None) -> str:
+    # Meu Pluggy items may report the MeuPluggy connector itself instead of the bank.
+    if connector_name and "pluggy" not in connector_name.lower():
+        return connector_name
+    return account.marketingName or account.name or "Open Finance"
+
+
+def account_type(account: PluggyAccount) -> AccountType:
+    if account.type.upper() == "CREDIT" or (account.subtype or "").upper() == "CREDIT_CARD":
+        return AccountType.CREDIT_CARD
+    if (account.subtype or "").upper() == "SAVINGS_ACCOUNT":
+        return AccountType.SAVINGS
+    return AccountType.CHECKING
+
+
+def last_success(session: Session) -> SyncRun | None:
+    return session.scalars(
+        select(SyncRun)
+        .where(SyncRun.status.in_([SyncStatus.SUCCESS, SyncStatus.PARTIAL]))
+        .order_by(SyncRun.started_at.desc())
+        .limit(1)
+    ).first()
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+class Synchronizer:
+    def __init__(self, session: Session, client: PluggyClient, settings: Settings) -> None:
+        self.session = session
+        self.client = client
+        self.settings = settings
+        self.categorizer = Categorizer(session)
+        self.today = clock.today()
+
+    # -- items ------------------------------------------------------------------------------
+    def _store_item(self, item: PluggyItem) -> PluggyItemState:
+        state = self.session.scalar(
+            select(PluggyItemState).where(PluggyItemState.item_id == item.id)
+        )
+        if state is None:
+            state = PluggyItemState(item_id=item.id)
+            self.session.add(state)
+        state.connector_name = item.connector.name if item.connector else None
+        state.status = item.status
+        state.execution_status = item.executionStatus
+        state.error_code = item.error.code if item.error else None
+        if is_item_expired(item) and not state.error_code:
+            state.error_code = "USER_AUTHORIZATION_EXPIRED"
+        state.consent_expires_at = item.consentExpiresAt
+        state.last_updated_at = item.lastUpdatedAt
+        state.checked_at = datetime.now(UTC)
+        return state
+
+    # -- accounts ---------------------------------------------------------------------------
+    def _upsert_account(self, remote: PluggyAccount, item: PluggyItem) -> Account:
+        connector = item.connector.name if item.connector else None
+        account = self.session.scalar(select(Account).where(Account.external_id == remote.id))
+        if account is None and remote.number:
+            # After re-authorization the item and account ids may change: match by number/type.
+            account = self.session.scalar(
+                select(Account).where(
+                    Account.source == Source.PLUGGY,
+                    Account.number == remote.number,
+                    Account.type == account_type(remote),
+                )
+            )
+            if account is not None:
+                account.external_id = remote.id
+        if account is None:
+            account = Account(
+                external_id=remote.id,
+                source=Source.PLUGGY,
+                owner_type=guess_owner(remote, connector),
+                active=True,
+            )
+            self.session.add(account)
+        elif not account.owner_locked:
+            account.owner_type = guess_owner(remote, connector)
+        account.institution = institution_name(remote, connector)
+        account.name = remote.marketingName or remote.name
+        account.type = account_type(remote)
+        account.number = remote.number
+        account.provider_item_id = item.id
+        if remote.balance is not None:
+            account.balance_cents = to_cents(remote.balance)
+            if account.type == AccountType.CREDIT_CARD:
+                account.balance_cents = -abs(account.balance_cents)  # amount owed
+            account.balance_updated_at = datetime.now(UTC)
+        self.session.flush()
+        return account
+
+    # -- transactions -----------------------------------------------------------------------
+    def _window_start(self, account: Account) -> date:
+        has_history = self.session.scalar(
+            select(Transaction.id).where(Transaction.account_id == account.id).limit(1)
+        )
+        days = self.settings.sync_window_days if has_history else self.settings.sync_history_days
+        return self.today - timedelta(days=days)
+
+    def _sync_transactions(self, account: Account, remote_id: str) -> tuple[int, int]:
+        date_from = self._window_start(account)
+        seen: set[str] = set()
+        new = updated = 0
+        for remote in self.client.iter_transactions(remote_id, date_from, self.today):
+            seen.add(remote.id)
+            created = self._upsert_transaction(account, remote)
+            new += created
+            updated += not created
+        self._drop_vanished_pending(account, date_from, seen)
+        return new, updated
+
+    def _find_existing(self, account: Account, remote: PluggyTransaction) -> Transaction | None:
+        tx = self.session.scalar(select(Transaction).where(Transaction.external_id == remote.id))
+        if tx is not None or not remote.providerId:
+            return tx
+        # Re-authorized items get new transaction ids; the institution's id stays the same.
+        return self.session.scalar(
+            select(Transaction).where(
+                Transaction.account_id == account.id, Transaction.provider_id == remote.providerId
+            )
+        )
+
+    def _upsert_transaction(self, account: Account, remote: PluggyTransaction) -> bool:
+        tx = self._find_existing(account, remote)
+        created = tx is None
+        if tx is None:
+            tx = Transaction(account_id=account.id, source=Source.PLUGGY)
+            self.session.add(tx)
+        tx.external_id = remote.id
+        tx.account_id = account.id
+        tx.date = remote.date.date()
+        tx.amount_cents = signed_cents(remote)
+        tx.description = (remote.description or "")[:255]
+        tx.raw_description = (remote.descriptionRaw or remote.description or "")[:255]
+        tx.provider_category = remote.category
+        tx.provider_category_id = remote.categoryId
+        tx.provider_id = remote.providerId
+        tx.operation_type = remote.operationType
+        tx.status = (
+            TransactionStatus.PENDING
+            if (remote.status or "").upper() == "PENDING"
+            else TransactionStatus.POSTED
+        )
+        if created or tx.category_source != CategorySource.USER:
+            match = self.categorizer.categorize(
+                tx.description, tx.raw_description, remote.category, remote.operationType
+            )
+            tx.category_id = match.category_id
+            tx.category_source = match.source
+            if created and match.category_id == self.categorizer.internal_transfer_id:
+                tx.is_internal_transfer = True
+        return created
+
+    def _drop_vanished_pending(self, account: Account, date_from: date, seen: set[str]) -> None:
+        """Pluggy may replace a pending transaction with a new id; drop the stale pending copy."""
+        stale = self.session.scalars(
+            select(Transaction).where(
+                Transaction.account_id == account.id,
+                Transaction.source == Source.PLUGGY,
+                Transaction.status == TransactionStatus.PENDING,
+                Transaction.date >= date_from,
+            )
+        ).all()
+        for tx in stale:
+            if tx.external_id not in seen:
+                self.session.delete(tx)
+
+    # -- item orchestration -----------------------------------------------------------------
+    def sync_item(self, item_id: str) -> ItemResult:
+        result = ItemResult(item_id=item_id, ok=False)
+        item = self.client.get_item(item_id)
+        self._store_item(item)
+        if is_item_expired(item):
+            result.expired = True
+            result.error = "Autorização do Meu Pluggy expirada"
+            return result
+        for remote_account in self.client.list_accounts(item_id):
+            account = self._upsert_account(remote_account, item)
+            new, updated = self._sync_transactions(account, remote_account.id)
+            result.accounts += 1
+            result.new_transactions += new
+            result.updated_transactions += updated
+        result.ok = True
+        return result
+
+    def has_new_data(self) -> bool:
+        """True when some item was refreshed at Pluggy after our last successful sync."""
+        previous = last_success(self.session)
+        if previous is None:
+            return True
+        since = _aware(previous.started_at)
+        if datetime.now(UTC) - since >= MIN_INTERVAL:
+            return True
+        for item_id in self.settings.pluggy_item_id_list:
+            item = self.client.get_item(item_id)
+            self._store_item(item)
+            if item.lastUpdatedAt is None or _aware(item.lastUpdatedAt) > since:
+                return True
+        return False
+
+
+def run_sync(
+    session: Session, client: PluggyClient, settings: Settings, *, force: bool = False
+) -> SyncResult:
+    """Run one synchronization and record it in sync_runs. Raises SyncBusyError if running."""
+    if not _lock.acquire(blocking=False):
+        raise SyncBusyError()
+    try:
+        return _run(session, client, settings, force=force)
+    finally:
+        _lock.release()
+
+
+def _run(session: Session, client: PluggyClient, settings: Settings, *, force: bool) -> SyncResult:
+    run = SyncRun(status=SyncStatus.RUNNING)
+    session.add(run)
+    session.commit()
+    sync = Synchronizer(session, client, settings)
+
+    try:
+        if not force and not sync.has_new_data():
+            run.status = SyncStatus.SKIPPED
+            run.error = "Sem dados novos: a Pluggy atualiza cerca de 1x a cada 24h."
+            run.finished_at = datetime.now(UTC)
+            session.commit()
+            return SyncResult(run.id, run.status, run.error)
+    except PluggyAPIError as exc:
+        return _fail(session, run, str(exc))
+
+    results: list[ItemResult] = []
+    for item_id in settings.pluggy_item_id_list:
+        try:
+            results.append(sync.sync_item(item_id))
+            session.commit()
+        except PluggyAPIError as exc:
+            session.rollback()
+            log.warning("Pluggy sync failed for item %s: %s", item_id, exc)
+            results.append(ItemResult(item_id=item_id, ok=False, error=str(exc)))
+
+    ok = [r for r in results if r.ok]
+    if ok and has_demo_data(session):
+        clear_demo_data(session)  # real data arrived: demo data would only get in the way
+
+    run.items_synced = len(ok)
+    run.new_transactions = sum(r.new_transactions for r in results)
+    errors = [f"{r.item_id[:8]}…: {r.error}" for r in results if r.error]
+    run.error = "; ".join(errors) or None
+    if not results or not ok:
+        run.status = SyncStatus.ERROR
+    elif errors:
+        run.status = SyncStatus.PARTIAL
+    else:
+        run.status = SyncStatus.SUCCESS
+    run.finished_at = datetime.now(UTC)
+    session.commit()
+    log.info(
+        "Sync %s: %s items, %s new transactions", run.status, run.items_synced, run.new_transactions
+    )
+    message = f"{run.new_transactions} transações novas em {run.items_synced} conexões"
+    return SyncResult(run.id, run.status, message, results)
+
+
+def _fail(session: Session, run: SyncRun, error: str) -> SyncResult:
+    session.rollback()
+    run.status = SyncStatus.ERROR
+    run.error = error
+    run.finished_at = datetime.now(UTC)
+    session.add(run)
+    session.commit()
+    return SyncResult(run.id, run.status, error)
+
+
+def make_client(settings: Settings) -> PluggyClient:
+    return PluggyClient(
+        settings.pluggy_client_id,
+        settings.pluggy_client_secret.get_secret_value(),
+        settings.pluggy_base_url,
+    )

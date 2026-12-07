@@ -1,0 +1,180 @@
+from collections.abc import Iterator
+from datetime import date
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app import clock
+from app.config import Settings
+from app.defaults import (
+    CARD_BILL_PAYMENT,
+    INTERNAL_TRANSFER,
+    UNCATEGORIZED,
+    category_paths,
+    ensure_default_categories,
+    ensure_default_rules,
+)
+from app.demo import has_demo_data, seed_demo_data
+from app.models import (
+    Account,
+    AccountType,
+    CategorySource,
+    OwnerType,
+    PluggyItemState,
+    SyncRun,
+    SyncStatus,
+    Transaction,
+    TransactionStatus,
+)
+from app.sync import run_sync
+from tests.pluggy_fake import ITEM_ID, FakePluggy, load
+
+
+@pytest.fixture
+def settings() -> Settings:
+    return Settings(
+        _env_file=None,
+        pluggy_client_id="client-id",
+        pluggy_client_secret="client-secret",
+        pluggy_item_ids=ITEM_ID,
+        scheduler_enabled=False,
+    )
+
+
+@pytest.fixture(autouse=True)
+def fixed_today(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setattr(clock, "today", lambda: date(2026, 12, 7))
+    yield
+
+
+@pytest.fixture
+def db(session: Session) -> Session:
+    ensure_default_categories(session)
+    ensure_default_rules(session)
+    session.commit()
+    return session
+
+
+def _tx(session: Session, external_id: str) -> Transaction:
+    tx = session.scalar(select(Transaction).where(Transaction.external_id == external_id))
+    assert tx is not None
+    return tx
+
+
+def test_full_sync_maps_accounts_signs_and_categories(db: Session, settings: Settings) -> None:
+    fake = FakePluggy()
+    result = run_sync(db, fake.client(), settings)
+    assert result.status == SyncStatus.SUCCESS
+    assert db.scalar(select(func.count()).select_from(Transaction)) == 10
+
+    accounts = {a.external_id: a for a in db.scalars(select(Account))}
+    assert accounts["acc-card-pf"].type == AccountType.CREDIT_CARD
+    assert accounts["acc-card-pf"].balance_cents == -83010
+    assert accounts["acc-checking-pf"].owner_type == OwnerType.PF
+    assert accounts["acc-checking-pj"].owner_type == OwnerType.PJ
+    assert accounts["acc-checking-pf"].balance_cents == 152035
+    assert accounts["acc-checking-pf"].institution == "Banco Exemplo"
+
+    paths = category_paths(db)
+    # Card charges come positive from Pluggy with type DEBIT: stored as outflows.
+    ifood = _tx(db, "tx-1001")
+    assert ifood.amount_cents == -5890
+    assert ifood.category_id == paths["Alimentação/Delivery"]
+    assert ifood.category_source == CategorySource.RULE
+    claude = _tx(db, "tx-1002")
+    assert claude.category_id == paths["Assinaturas/IA"]
+    assert _tx(db, "tx-1003").category_id == paths["Alimentação/Mercado"]
+    assert _tx(db, "tx-1003").category_source == CategorySource.PROVIDER
+    assert _tx(db, "tx-1004").amount_cents == 65040
+    assert _tx(db, "tx-1004").category_id == paths[CARD_BILL_PAYMENT]
+    assert _tx(db, "tx-0003").category_id == paths[CARD_BILL_PAYMENT]
+    assert _tx(db, "tx-0004").category_id == paths[UNCATEGORIZED]
+    assert _tx(db, "tx-0004").status == TransactionStatus.PENDING
+    pix = _tx(db, "tx-0001")
+    assert pix.category_id == paths[INTERNAL_TRANSFER]
+    assert pix.is_internal_transfer
+
+    state = db.scalar(select(PluggyItemState))
+    assert state is not None and state.status == "UPDATED"
+
+
+def test_resync_never_duplicates_and_keeps_user_category(db: Session, settings: Settings) -> None:
+    fake = FakePluggy()
+    run_sync(db, fake.client(), settings)
+    paths = category_paths(db)
+    tx = _tx(db, "tx-0004")
+    tx.category_id = paths["Compras"]
+    tx.category_source = CategorySource.USER
+    db.commit()
+
+    result = run_sync(db, fake.client(), settings, force=True)
+    assert result.status == SyncStatus.SUCCESS
+    assert result.items[0].new_transactions == 0
+    assert db.scalar(select(func.count()).select_from(Transaction)) == 10
+    assert _tx(db, "tx-0004").category_id == paths["Compras"]
+
+
+def test_manual_sync_is_skipped_without_new_data(db: Session, settings: Settings) -> None:
+    fake = FakePluggy()
+    run_sync(db, fake.client(), settings)
+    fake.item["lastUpdatedAt"] = "2026-12-01T09:00:00.000Z"  # older than our last sync
+    result = run_sync(db, fake.client(), settings)
+    assert result.status == SyncStatus.SKIPPED
+
+
+def test_pending_replaced_by_new_id_is_removed(db: Session, settings: Settings) -> None:
+    fake = FakePluggy()
+    run_sync(db, fake.client(), settings)
+    page2 = fake.transactions["acc-checking-pf"][1]
+    page2["results"][1]["id"] = "tx-0004-posted"
+    page2["results"][1]["status"] = "POSTED"
+    page2["results"][1]["providerId"] = "prov-4b"
+    run_sync(db, fake.client(), settings, force=True)
+    ids = set(db.scalars(select(Transaction.external_id)))
+    assert "tx-0004" not in ids
+    assert "tx-0004-posted" in ids
+
+
+def test_reauthorized_item_reconciles_by_provider_id(db: Session, settings: Settings) -> None:
+    fake = FakePluggy()
+    run_sync(db, fake.client(), settings)
+    for page in fake.transactions["acc-checking-pf"]:
+        for t in page["results"]:
+            t["id"] = t["id"] + "-new"
+    run_sync(db, fake.client(), settings, force=True)
+    assert db.scalar(select(func.count()).select_from(Transaction)) == 10
+    assert _tx(db, "tx-0002-new").amount_cents == -180000
+
+
+def test_expired_authorization_is_recorded(db: Session, settings: Settings) -> None:
+    fake = FakePluggy()
+    fake.item = load("item_expired.json")
+    result = run_sync(db, fake.client(), settings)
+    assert result.status == SyncStatus.ERROR
+    assert result.items[0].expired
+    state = db.scalar(select(PluggyItemState))
+    assert state is not None and state.error_code == "USER_AUTHORIZATION_EXPIRED"
+    assert "/accounts" not in fake.calls
+
+
+def test_real_data_replaces_demo_data(db: Session, settings: Settings) -> None:
+    seed_demo_data(db, today=date(2026, 12, 7))
+    db.commit()
+    run_sync(db, FakePluggy().client(), settings)
+    assert not has_demo_data(db)
+    runs = db.scalars(select(SyncRun)).all()
+    assert [r.status for r in runs] == [SyncStatus.SUCCESS]
+
+
+def test_owner_locked_account_is_not_overwritten(db: Session, settings: Settings) -> None:
+    fake = FakePluggy()
+    run_sync(db, fake.client(), settings)
+    acc = db.scalar(select(Account).where(Account.external_id == "acc-checking-pf"))
+    assert acc is not None
+    acc.owner_type = OwnerType.PJ
+    acc.owner_locked = True
+    db.commit()
+    run_sync(db, fake.client(), settings, force=True)
+    db.refresh(acc)
+    assert acc.owner_type == OwnerType.PJ
