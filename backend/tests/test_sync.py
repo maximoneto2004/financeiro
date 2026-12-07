@@ -22,6 +22,7 @@ from app.modules.finance.models import (
     CategorySource,
     OwnerType,
     PluggyItemState,
+    Source,
     SyncRun,
     SyncStatus,
     Transaction,
@@ -315,3 +316,70 @@ def test_past_installments_are_not_pending(
     run_sync(db, fake.client(), settings)
     assert _tx(db, "inst-2").status == TransactionStatus.POSTED  # 2026-10-12, already billed
     assert _tx(db, "inst-3").status == TransactionStatus.PENDING  # 2026-11-12
+
+
+def test_bill_payment_labelled_as_transfer_is_not_spending(db: Session, settings: Settings) -> None:
+    fake = FakePluggy()
+    fake.transactions["acc-checking-pf"][0]["results"].append(
+        {
+            "id": "bill-pay",
+            "accountId": "acc-checking-pf",
+            "description": "Pagamento efetuado - Pagamento Fatura",
+            "descriptionRaw": None,
+            "amount": 812.4,
+            "type": "DEBIT",
+            "date": "2026-12-05T10:00:00.000Z",
+            "category": "Transfers",
+            "categoryId": "05000000",
+            "status": "POSTED",
+        }
+    )
+    run_sync(db, fake.client(), settings)
+    paths = category_paths(db)
+    assert _tx(db, "bill-pay").category_id == paths[CARD_BILL_PAYMENT]
+
+
+def test_bill_payment_detection_text() -> None:
+    from app.modules.finance.categorize import is_bill_payment
+
+    assert is_bill_payment("Pagamento efetuado - Pagamento Fatura", is_card=False)
+    assert is_bill_payment("PAGTO FATURA CARTAO", is_card=False)
+    assert not is_bill_payment("Pagamento efetuado - Boleto Enel", is_card=False)
+    assert not is_bill_payment("Pix enviado Fulano", is_card=False)
+    assert is_bill_payment("Pagamento recebido", is_card=True, amount_cents=81240)
+    assert not is_bill_payment("Pagamento recebido", is_card=True, amount_cents=-100)
+    assert not is_bill_payment("Pagamento recebido", is_card=False, amount_cents=81240)
+
+
+def test_category_fix_runs_once(db: Session) -> None:
+    from app.modules.finance.rules import apply_category_fixes
+
+    acc = Account(
+        external_id="acc-x",
+        institution="Banco",
+        name="Conta",
+        type=AccountType.CHECKING,
+        owner_type=OwnerType.PF,
+        source=Source.PLUGGY,
+    )
+    db.add(acc)
+    db.flush()
+    paths = category_paths(db)
+    db.add(
+        Transaction(
+            external_id="old-bill",
+            account_id=acc.id,
+            date=date(2026, 11, 5),
+            amount_cents=-81240,
+            description="Pagamento efetuado - Pagamento Fatura",
+            raw_description="Pagamento efetuado - Pagamento Fatura",
+            provider_category="Transfers",
+            category_id=paths["Pix e transferências"],
+            category_source=CategorySource.PROVIDER,
+            source=Source.PLUGGY,
+        )
+    )
+    db.flush()
+    assert apply_category_fixes(db) == 1
+    assert _tx(db, "old-bill").category_id == paths[CARD_BILL_PAYMENT]
+    assert apply_category_fixes(db) == 0

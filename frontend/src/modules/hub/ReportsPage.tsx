@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Badge, Button, Card, Empty } from "../../components/ui";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { hubApi, type ReportKind, type ReportsInfo } from "./api";
@@ -24,20 +25,20 @@ const kinds: { kind: ReportKind; label: string; about: string }[] = [
 ];
 
 const weekdays: Record<string, string> = {
-  mon: "segunda",
-  tue: "terça",
-  wed: "quarta",
-  thu: "quinta",
-  fri: "sexta",
-  sat: "sábado",
-  sun: "domingo",
+  mon: "Toda segunda",
+  tue: "Toda terça",
+  wed: "Toda quarta",
+  thu: "Toda quinta",
+  fri: "Toda sexta",
+  sat: "Todo sábado",
+  sun: "Todo domingo",
 };
 
 function schedule(info: ReportsInfo, kind: ReportKind): string {
   if (!info.auto.includes(kind)) return "Automático desligado (REPORTS_AUTO no .env)";
   if (kind === "daily") return `Todo dia às ${info.daily_hour}h`;
   if (kind === "weekly")
-    return `Todo(a) ${weekdays[info.weekly_day] ?? info.weekly_day} às ${info.weekly_hour}h`;
+    return `${weekdays[info.weekly_day] ?? info.weekly_day} às ${info.weekly_hour}h`;
   return `Dia ${info.monthly_day} às ${info.monthly_hour}h (mês anterior)`;
 }
 
@@ -47,12 +48,21 @@ const statusBadge = {
   error: { label: "erro", tone: "red" },
 } as const;
 
+/** Reference date for the monthly report: the 1st of this month means "last closed month". */
+function monthlyRef(choice: "closed" | "current"): string {
+  const now = new Date();
+  const day = choice === "closed" ? 1 : now.getDate();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(day)}`;
+}
+
 export function ReportsPage() {
   const queryClient = useQueryClient();
+  const [month, setMonth] = useState<"closed" | "current">("closed");
   const info = useQuery({ queryKey: ["reports"], queryFn: hubApi.reports });
   const generate = useMutation({
     mutationFn: ({ kind, send }: { kind: ReportKind; send: boolean }) =>
-      hubApi.generateReport(kind, send),
+      hubApi.generateReport(kind, send, kind === "monthly" ? monthlyRef(month) : undefined),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["reports"] }),
   });
   const data = info.data;
@@ -74,9 +84,20 @@ export function ReportsPage() {
           <Card key={kind} title={label}>
             <p className="text-sm text-slate-600">{about}</p>
             <p className="mt-2 text-xs text-slate-500">{schedule(data, kind)}</p>
+            {kind === "monthly" && (
+              <select
+                aria-label="Mês do relatório"
+                className="mt-3 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm"
+                value={month}
+                onChange={(e) => setMonth(e.target.value as "closed" | "current")}
+              >
+                <option value="closed">Mês passado (fechado)</option>
+                <option value="current">Mês atual (até hoje)</option>
+              </select>
+            )}
             <div className="mt-4 flex flex-wrap gap-2">
               <a
-                href={hubApi.previewUrl(kind)}
+                href={hubApi.previewUrl(kind, kind === "monthly" ? monthlyRef(month) : undefined)}
                 target="_blank"
                 rel="noreferrer"
                 className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"

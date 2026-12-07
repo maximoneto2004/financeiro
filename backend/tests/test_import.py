@@ -231,3 +231,29 @@ def test_usage_billed_ai_and_price_bands(
     tools = ai_spending(session)
     assert tools[0].key == "openai" and tools[0].charges == 4  # last 90 days
     assert dict(tools[0].months)["2026-09"] == 17000
+
+
+def test_plan_change_is_one_charge(
+    session: Session, account: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.modules.finance.recurring import _pretty
+
+    monkeypatch.setattr(clock, "today", lambda: date(2026, 12, 20))
+    paths = category_paths(session)
+    prices = [(7, -10491), (8, -10491), (9, -11690), (10, -2190), (11, -2190), (12, -2190)]
+    for n, (month, cents) in enumerate(prices):
+        session.add(
+            Transaction(
+                external_id=f"adobe{n}",
+                account_id=account.id,
+                date=date(2026, month, 10),
+                amount_cents=cents,
+                description="PPRO*ADOBESYSTEMS",
+                source=Source.MANUAL,
+                category_id=paths["A categorizar"],
+            )
+        )
+    session.commit()
+    adobe = [c for c in detect_recurring(session) if c.key.startswith("adobe")]
+    assert len(adobe) == 1 and adobe[0].monthly_cents == 2190
+    assert _pretty("Pg Br Did Telefonia Campinas Bra") == "Did Telefonia"

@@ -135,6 +135,28 @@ PROVIDER_CATEGORY_MAP: dict[str, str] = {
 
 BILL_PAYMENT_OPERATIONS = {"PAGAMENTO_FATURA"}
 
+# Paying a card bill from a checking account. Banks label it in many ways, e.g.
+# "Pagamento efetuado - Pagamento Fatura", "PAGTO FATURA CARTAO", "Pag fatura".
+BILL_PAYMENT_TEXT = re.compile(
+    r"\b(pagamento|pagto|pgto|pag)\.?\b.{0,30}\bfatura\b|\bfatura\b.{0,20}\b(cart[aã]o|paga)\b",
+    re.IGNORECASE,
+)
+# The same payment seen from the card: a credit that settles the bill.
+CARD_PAYMENT_TEXT = re.compile(
+    r"\b(pagamento|pagto|pgto)\b.{0,15}\b(recebido|efetuado|fatura)\b|\bpag\.? fatura\b",
+    re.IGNORECASE,
+)
+
+
+def is_bill_payment(text: str, *, is_card: bool, amount_cents: int | None = None) -> bool:
+    if BILL_PAYMENT_TEXT.search(text):
+        return True
+    return (
+        is_card
+        and (amount_cents is None or amount_cents > 0)
+        and bool(CARD_PAYMENT_TEXT.search(text))
+    )
+
 
 @dataclass(frozen=True)
 class CompiledRule:
@@ -178,11 +200,17 @@ class Categorizer:
         raw_description: str | None = None,
         provider_category: str | None = None,
         operation_type: str | None = None,
+        *,
+        is_card: bool = False,
+        amount_cents: int | None = None,
     ) -> Match:
         rule = self.match_rule(description, raw_description)
         if rule:
             return Match(rule.category_id, CategorySource.RULE)
-        if operation_type in BILL_PAYMENT_OPERATIONS:
+        text = f"{description} {raw_description or ''}"
+        if operation_type in BILL_PAYMENT_OPERATIONS or is_bill_payment(
+            text, is_card=is_card, amount_cents=amount_cents
+        ):
             return Match(self.paths[CARD_BILL_PAYMENT], CategorySource.PROVIDER)
         if provider_category:
             path = PROVIDER_CATEGORY_MAP.get(provider_category.strip().lower())

@@ -14,6 +14,8 @@ from app.modules.finance.models import (
     TransactionStatus,
 )
 
+Day = date  # alias: a field named `date` shadows the type inside some models
+
 
 class ORMModel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -64,6 +66,7 @@ class TransactionOut(ORMModel):
     notes: str | None
     installment_number: int | None = None
     installment_total: int | None = None
+    provider_date: Day | None = None
 
 
 class TransactionPage(BaseModel):

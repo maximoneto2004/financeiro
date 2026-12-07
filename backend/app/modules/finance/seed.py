@@ -8,6 +8,7 @@ from app.modules.finance.defaults import ensure_default_categories, ensure_defau
 from app.modules.finance.demo import clear_demo_data, has_demo_data, seed_demo_data
 from app.modules.finance.goals import ensure_default_net_worth_goals
 from app.modules.finance.models import Account, Category
+from app.modules.finance.rules import apply_category_fixes
 from app.modules.finance.transfers import detect_internal_transfers
 
 
@@ -21,6 +22,9 @@ def seed(session: Session, options: SeedOptions) -> list[str]:
     rules = ensure_default_rules(session)
     if rules:
         lines.append(f"Finanças: {rules} regras padrão criadas (IA, iFood)")
+    fixed = apply_category_fixes(session)
+    if fixed:
+        lines.append(f"Finanças: {fixed} transações recategorizadas (pagamento de fatura)")
 
     if options.clear_demo:
         clear_demo_data(session)

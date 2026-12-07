@@ -125,3 +125,13 @@ def test_reports_api(
     assert [r["id"] for r in info["runs"]] == [run["id"]]
     pdf = client.get(f"/api/reports/{run['id']}/pdf")
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+
+
+def test_report_text_helpers() -> None:
+    from app.modules.finance.models import AccountType
+    from app.modules.finance.report import account_label, short_names
+
+    assert account_label("Banco Inter", AccountType.CREDIT_CARD) == "Inter · cartão"
+    assert short_names("Pix enviado - Maria Silva Souza") == "Pix enviado - Maria S. S."
+    assert short_names("Pix enviado - Loja 123 Ltda") == "Pix enviado - Loja 123 Ltda"
+    assert short_names("Mercado Exemplo") == "Mercado Exemplo"

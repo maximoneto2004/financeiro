@@ -28,8 +28,9 @@ export interface ReportsInfo {
 
 export const hubApi = {
   reports: () => get<ReportsInfo>("/api/reports"),
-  generateReport: (kind: ReportKind, send: boolean) =>
-    request<ReportRun>("POST", `/api/reports/${kind}`, { body: { send } }),
-  previewUrl: (kind: ReportKind) => `/api/reports/preview/${kind}`,
+  generateReport: (kind: ReportKind, send: boolean, date?: string) =>
+    request<ReportRun>("POST", `/api/reports/${kind}`, { body: { send, date: date ?? null } }),
+  previewUrl: (kind: ReportKind, date?: string) =>
+    `/api/reports/preview/${kind}${date ? `?date=${date}` : ""}`,
   pdfUrl: (id: number) => `/api/reports/${id}/pdf`,
 };

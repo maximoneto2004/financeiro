@@ -7,6 +7,7 @@ net-worth levels, subscriptions and the USD income).
 
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 
 from sqlalchemy import select
@@ -25,7 +26,7 @@ from app.modules.finance.insights import (
     shift_month,
     totals,
 )
-from app.modules.finance.models import Account, RecurringIncome, Transaction
+from app.modules.finance.models import Account, AccountType, RecurringIncome, Transaction
 from app.modules.finance.recurring import ai_spending, detect_recurring
 from app.reports.blocks import (
     Bar,
@@ -75,18 +76,51 @@ def report_sections(session: Session, ctx: ReportContext) -> list[Section]:
 # -- shared pieces ----------------------------------------------------------------------------
 
 
+ACCOUNT_KIND = {
+    AccountType.CHECKING: "conta",
+    AccountType.CREDIT_CARD: "cartão",
+    AccountType.SAVINGS: "poupança",
+}
+PIX_TEXT = re.compile(r"^(.*\bpix\b[^-:]*[-:]\s*)(.+)$", re.IGNORECASE)
+
+
+def account_label(institution: str, kind: AccountType) -> str:
+    bank = re.sub(r"^banco\s+", "", institution, flags=re.IGNORECASE)
+    return f"{bank} · {ACCOUNT_KIND.get(kind, kind.value)}"
+
+
+def short_names(description: str) -> str:
+    """'Pix enviado - Maria Silva Souza' -> 'Pix enviado - Maria S. S.' (PDFs travel by chat)."""
+    found = PIX_TEXT.match(description)
+    if not found:
+        return description
+    words = found.group(2).split()
+    if not 2 <= len(words) <= 6 or any(ch.isdigit() for ch in found.group(2)):
+        return description
+    return found.group(1) + " ".join([words[0], *(f"{w[0].upper()}." for w in words[1:])])
+
+
 def _transactions(
     session: Session, start: date, end: date, *, limit: int, expenses_only: bool = False
 ) -> list[tuple[date, str, str, int]]:
     stmt = base_query(
-        select(Transaction.date, Transaction.description, Account.name, Transaction.amount_cents),
+        select(
+            Transaction.date,
+            Transaction.description,
+            Account.institution,
+            Account.type,
+            Transaction.amount_cents,
+        ),
         ALL,
     ).where(Transaction.date >= start, Transaction.date < end)
     if expenses_only:
         stmt = stmt.where(Transaction.amount_cents < 0).order_by(Transaction.amount_cents)
     else:
         stmt = stmt.order_by(Transaction.date, Transaction.id)
-    return [(d, desc, acc, cents) for d, desc, acc, cents in session.execute(stmt.limit(limit))]
+    return [
+        (d, short_names(desc), account_label(inst, kind), cents)
+        for d, desc, inst, kind, cents in session.execute(stmt.limit(limit))
+    ]
 
 
 def _tx_table(rows: list[tuple[date, str, str, int]], with_date: bool = True) -> Table:

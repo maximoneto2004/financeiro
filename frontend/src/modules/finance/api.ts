@@ -47,6 +47,7 @@ export interface Transaction {
   notes: string | null;
   installment_number: number | null;
   installment_total: number | null;
+  provider_date: string | null;
 }
 
 export interface TransactionFilters {

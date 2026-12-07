@@ -167,6 +167,15 @@ def _bars(pdf: ReportPDF, block: Bars) -> None:
         pdf.set_xy(pdf.l_margin, y + 6.5)
 
 
+def _fit(pdf: ReportPDF, text: str, width: float) -> str:
+    """Cut text to the real printed width of the current font, ending with '...'."""
+    if pdf.get_string_width(text) <= width:
+        return text
+    while text and pdf.get_string_width(text + "...") > width:
+        text = text[:-1]
+    return text.rstrip() + "..."
+
+
 def _table(pdf: ReportPDF, block: Table) -> None:
     if not block.rows:
         return
@@ -190,10 +199,7 @@ def _table(pdf: ReportPDF, block: Table) -> None:
         if pdf.get_y() > pdf.h - 20:
             pdf.add_page()
         for i, value in enumerate(row):
-            text = clean(value)
-            limit = int(widths[i] / 1.75)
-            if len(text) > limit:
-                text = text[: limit - 3] + "..."
+            text = _fit(pdf, clean(value), widths[i] - 1.5)
             pdf.cell(widths[i], 5.5, text, align=align[i])
         pdf.ln(5.5)
         pdf.set_draw_color(*RULE)

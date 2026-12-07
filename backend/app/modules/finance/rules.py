@@ -7,8 +7,9 @@ import re
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core_models import AppMeta
 from app.modules.finance.categorize import Categorizer
-from app.modules.finance.models import CategorySource, Rule, Transaction
+from app.modules.finance.models import AccountType, CategorySource, Rule, Transaction
 
 _NOISE = re.compile(
     r"(\d{2}/\d{2}(/\d{2,4})?|\d+[.,]?\d*|\*+|[-_#:/|]+|\b(pix|ted|doc|compra|pagamento|pag|"
@@ -65,11 +66,33 @@ def recategorize_all(session: Session) -> int:
         if tx.is_internal_transfer:
             continue
         match = categorizer.categorize(
-            tx.description, tx.raw_description, tx.provider_category, tx.operation_type
+            tx.description,
+            tx.raw_description,
+            tx.provider_category,
+            tx.operation_type,
+            is_card=tx.account.type == AccountType.CREDIT_CARD,
+            amount_cents=tx.amount_cents,
         )
         if (tx.category_id, tx.category_source) != (match.category_id, match.source):
             tx.category_id = match.category_id
             tx.category_source = match.source
             changed += 1
+    session.flush()
+    return changed
+
+
+BILL_PAYMENT_FIX_KEY = "finance_bill_payment_fix_v1"
+
+
+def apply_category_fixes(session: Session) -> int:
+    """One-time re-run of the category layers after a built-in detection improved.
+
+    v1: card bill payments labelled by the bank as plain transfers ("Pagamento efetuado -
+    Pagamento Fatura") were counted as spending on top of the card purchases.
+    """
+    if session.get(AppMeta, BILL_PAYMENT_FIX_KEY) is not None:
+        return 0
+    changed = recategorize_all(session)
+    session.add(AppMeta(key=BILL_PAYMENT_FIX_KEY, value="1"))
     session.flush()
     return changed

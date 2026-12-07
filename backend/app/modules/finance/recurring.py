@@ -84,7 +84,7 @@ LOCATION_WORDS = {
     "br", "bra", "brasil", "brazil", "usa", "us", "irl", "nld", "gbr", "uk", "de", "fr", "ca",
     "ny", "sp", "rj", "san", "francisco", "sao", "paulo", "rio", "janeiro", "dublin", "amsterdam",
     "london", "seattle", "cupertino", "mountain", "view", "barueri", "osasco", "curitiba",
-    "fortaleza", "luxembourg", "lu", "singapore", "sg",
+    "fortaleza", "campinas", "luxembourg", "lu", "singapore", "sg",
 }  # fmt: skip
 
 
@@ -168,7 +168,16 @@ def merchant_key(description: str) -> str:
 def _pretty(description: str) -> str:
     cleaned = re.sub(r"[*#]+", " ", description)
     cleaned = re.sub(r"\b\d{3,}\b", "", cleaned)
-    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    words = cleaned.split()
+
+    def plain(word: str) -> str:
+        return _normalize(word).strip()
+
+    while len(words) > 1 and plain(words[0]) in ACQUIRER_PREFIXES | LOCATION_WORDS | NOISE_WORDS:
+        words.pop(0)
+    while len(words) > 1 and plain(words[-1]) in LOCATION_WORDS:
+        words.pop()
+    cleaned = " ".join(words)
     return cleaned[:60].title() or description[:60]
 
 
@@ -192,6 +201,36 @@ def _bands(rows: list[Row]) -> list[list[Row]]:
             bands.append([])
         bands[-1].append(row)
     return [sorted(b, key=lambda r: r[0]) for b in bands]
+
+
+def _plan_changes(bands: list[list[Row]]) -> list[list[list[Row]]]:
+    """Chain price bands that follow one another in time (a plan change, not two products)."""
+    chains: list[list[list[Row]]] = []
+    for band in sorted(bands, key=lambda b: b[0][0]):
+        for chain in chains:
+            last = chain[-1]
+            gap = (band[0][0] - last[-1][0]).days
+            if 0 < gap <= MONTHLY.max_days:
+                chain.append(band)
+                break
+        else:
+            chains.append([band])
+    return chains
+
+
+def _evaluate_chain(chain: list[list[Row]], today: date) -> tuple[Cadence, int] | None:
+    """A plan change: cadence over the whole history, amount from the current price."""
+    rows = sorted((r for band in chain for r in band), key=lambda r: r[0])
+    current = chain[-1]
+    gaps = [(b[0] - a[0]).days for a, b in itertools.pairwise(rows)]
+    cadence = _cadence(gaps)
+    recent = [r[1] for r in current[-3:]]
+    if cadence:
+        return cadence, round(sum(recent) / len(recent))
+    months = {_month(r[0]) for r in rows}
+    if sum(m in months for m in _last_months(today, 4)) >= 3:
+        return MONTHLY, round(sum(recent) / len(recent))
+    return None
 
 
 def _month(d: date) -> str:
@@ -269,13 +308,26 @@ def detect_recurring(session: Session, owner: OwnerFilter = OwnerFilter.ALL) -> 
         candidates: list[tuple[str, list[Row]]] = [(key, rows)]
         if lenient and len(rows) >= 4:
             # Several subscriptions under one merchant (Apple, Google): one charge per price band.
-            bands = [
-                (f"{key} #{round(statistics.median(r[1] for r in band) / 100)}", band)
-                for band in _bands(rows)
-            ]
-            passing = [b for b in bands if _evaluate(b[1], today, lenient=True) is not None]
-            if len(passing) >= 2 or (passing and _evaluate(rows, today, lenient=True) is None):
-                candidates = passing
+            chains = _plan_changes(_bands(rows))
+            if len(chains) == 1 and len(chains[0]) > 1 and _evaluate(rows, today, lenient=True):
+                chains = []  # one charge with a varying price: keep the whole group
+            evaluated: list[tuple[str, list[Row], tuple[Cadence, int]]] = []
+            for chain in chains:
+                band = sorted((r for b in chain for r in b), key=lambda r: r[0])
+                found = (
+                    _evaluate(chain[0], today, lenient=True)
+                    if len(chain) == 1
+                    else _evaluate_chain(chain, today)
+                )
+                if found is not None:
+                    median = round(statistics.median(r[1] for r in chain[-1]) / 100)
+                    evaluated.append((f"{key} #{median}", band, found))
+            if len(evaluated) >= 2 or (evaluated and _evaluate(rows, today, lenient=True) is None):
+                for charge_key, band, (cadence, average) in evaluated:
+                    charges.append(
+                        _charge(charge_key, band, cadence, average, today, paths, overrides)
+                    )
+                continue
         for charge_key, band in candidates:
             found = _evaluate(band, today, lenient=lenient)
             if found is None:

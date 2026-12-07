@@ -396,7 +396,12 @@ class Synchronizer:
         tx.status = TransactionStatus.PENDING if pending else TransactionStatus.POSTED
         if created or tx.category_source != CategorySource.USER:
             match = self.categorizer.categorize(
-                tx.description, tx.raw_description, remote.category, remote.operationType
+                tx.description,
+                tx.raw_description,
+                remote.category,
+                remote.operationType,
+                is_card=account.type == AccountType.CREDIT_CARD,
+                amount_cents=tx.amount_cents,
             )
             tx.category_id = match.category_id
             tx.category_source = match.source

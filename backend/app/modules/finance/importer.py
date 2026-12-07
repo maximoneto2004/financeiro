@@ -21,7 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.finance.categorize import Categorizer
-from app.modules.finance.models import Account, Source, Transaction
+from app.modules.finance.models import Account, AccountType, Source, Transaction
 
 
 class ImportError_(ValueError):
@@ -273,7 +273,12 @@ def save_rows(session: Session, account: Account, rows: list[ParsedRow]) -> int:
     for row in rows:
         if row.external_id in existing:
             continue
-        match = categorizer.categorize(row.description, row.description, None, None)
+        match = categorizer.categorize(
+            row.description,
+            row.description,
+            is_card=account.type == AccountType.CREDIT_CARD,
+            amount_cents=row.amount_cents,
+        )
         session.add(
             Transaction(
                 external_id=row.external_id,
