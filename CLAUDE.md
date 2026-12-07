@@ -151,14 +151,25 @@ Enquanto ele não tiver credenciais, siga com fixtures fictícias.
 
 ## Status
 
-**Fase 1 concluída (aguardando ok do Máximo).**
+O Máximo deu **autonomia total** (2026-12-07): seguir as fases em sequência sem esperar ok, fazer
+push da branch de trabalho ao fechar cada fase (nunca na `main` sem pedido) e só avisar no fim.
 
-- Backend: modelos + migração `0001`, categorias padrão, dados fictícios (`demo-*`), endpoints
-  `/api/health`, `/api/accounts`, `/api/categories`, `/api/transactions`, `/api/summary/month`
-  (exclui transferências internas e pagamento de fatura), testes.
-- Frontend: tela inicial com filtro PF/PJ/Tudo, resumo do mês, contas e últimas transações.
-- `scripts/dev.py` (sobe tudo), `scripts/check.py` (lint, tipos, testes), `Makefile`.
-- Ainda não feito: `docker compose` opcional (avaliar depois; exige escutar em 0.0.0.0 dentro do
-  contêiner e publicar só em 127.0.0.1).
+**Fase 1 ✅** Fundação (backend, frontend, `scripts/dev.py`, `scripts/check.py`, seed demo).
 
-**Próximo passo:** Fase 2 — ler a doc da Pluggy e implementar o cliente com fixtures.
+**Fase 2 ✅** Sincronização com o Meu Pluggy.
+- `app/pluggy/client.py`: `POST /auth` (apiKey reaproveitada ~100 min, renova em 401),
+  `GET /items/{id}`, `GET /accounts` (paginado), `GET /v2/transactions` (cursor `next`/`after`),
+  espera `RateLimit-Reset` no 429. Conferido na doc em 2026-12-07.
+- Sinal do valor vem do `type` (DEBIT = saída). No cartão a Pluggy manda compras positivas.
+- `app/sync.py`: upsert por `external_id`; reconcilia itens reautorizados por `providerId` e contas
+  por número; remove pendentes que viraram outro id; nunca sobrescreve categoria editada
+  (`category_source=user`); PF/PJ pelo CPF/CNPJ (`owner_locked` quando o usuário corrige);
+  limpa os dados demo na primeira sync real; botão pula se a Pluggy não tem dados novos.
+- `app/categorize.py`: regras do usuário → categoria da Pluggy mapeada → "A categorizar".
+  Regras padrão (IA e iFood) semeadas uma vez (`app_meta.default_rules_seeded`).
+- `app/scheduler.py`: diária às `SYNC_HOUR` + sync de recuperação 60 s após subir se a última
+  passou de 24 h. Tabela `pluggy_items` guarda status/expiração; a UI mostra aviso de renovação.
+- Frontend: menu lateral, página Sincronização, avisos de autorização expirada/vencendo.
+- Teste manual sem credenciais: `tests/pluggy_fake.py` simula a API a partir das fixtures.
+
+**Próximo passo:** Fase 3 — transações.
