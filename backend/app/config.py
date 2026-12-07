@@ -18,8 +18,8 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Meu Hub"
-    # Enabled modules, comma-separated (available: finance)
-    modules: str = "finance"
+    # Enabled modules, comma-separated (available: finance, training)
+    modules: str = "finance,training"
 
     database_url: str = f"sqlite:///{DEFAULT_DB_PATH.as_posix()}"
     api_host: str = "127.0.0.1"

@@ -42,8 +42,9 @@ class Module:
 
 def all_modules() -> list[Module]:
     from app.modules.finance import module as finance
+    from app.modules.training import module as training
 
-    return [finance]
+    return [finance, training]
 
 
 def enabled_modules(settings: Settings) -> list[Module]:

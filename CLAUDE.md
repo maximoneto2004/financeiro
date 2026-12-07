@@ -318,7 +318,18 @@ tempo viram uma cobrança (troca de plano). Relatório mensal recortado pelo mê
 - `app/mcp_server.py`: servidor MCP local somente leitura (`python -m app.mcp_server`, extra
   `mcp`), ferramentas de resumo, transações, orçamentos, assinaturas e patrimônio.
 
-**Próximo passo:** módulo Treino (`training`).
+**Treino ✅** (`app/modules/training`, migração 0011, telas em `src/modules/training`).
+- Tabelas `training_exercises`, `training_workouts`, `training_sets` (carga em gramas inteiras,
+  RPE x10, aquecimento fora do volume e dos recordes), `training_goals`.
+- `stats.py`: 1RM estimado (Epley, até 12 reps), histórico por exercício, recordes (carga, 1RM,
+  volume; peso do corpo sem carga = mais repetições; o primeiro treino é a base), sequência de
+  semanas batendo a meta semanal (`app_meta.training_weekly_target`, padrão 3; a semana em curso
+  não quebra), medalhas por treinos, recordes, sequência e toneladas, metas de carga.
+- API `/api/training/...`; salvar treino devolve os recordes novos. Catálogo de 26 exercícios
+  semeado uma vez; treinos demo (`demo=true`) somem no primeiro treino real.
+- Relatórios: diário (treino do dia), semanal e mensal (treinos, volume, recordes, sequência).
+
+**Próximo passo:** módulo Alimentação por áudio (`nutrition`).
 
 ## Pendências do Máximo
 
@@ -336,3 +347,4 @@ Coisas que só ele pode fazer; o sistema segue funcionando sem elas.
 - **Inter PJ pela API** (se não voltar no Meu Pluggy): criar a integração no app Inter Empresas
   com "Consultar extrato", baixar o certificado e preencher `INTER_*`.
 - **Orçamentos e metas**: definir os limites reais (iFood, gasto do mês, quanto guardar).
+- **Ligar o Treino**: pôr `MODULES=finance,training` no `.env` (o padrão sem a linha já liga).

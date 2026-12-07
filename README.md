@@ -28,9 +28,15 @@ ficam num banco SQLite na sua máquina e o servidor escuta apenas em `127.0.0.1`
 - Sugestão de categorias por IA para o que sobrou em "A categorizar" (você aceita uma a uma).
 - Leitura direta do extrato do Inter PJ pela API do banco, se ele não aparecer no Meu Pluggy.
 
+## Módulo Treino
+
+- Registre treinos com séries, carga, repetições, RPE e aquecimento; repita o último treino com um
+  clique.
+- Evolução por exercício (carga máxima e 1RM estimado), recordes pessoais comemorados ao salvar,
+  metas de carga, sequência de semanas batendo a meta e medalhas.
+
 ## Próximos módulos
 
-- **Treino**: séries, cargas e repetições, evolução por exercício e recordes pessoais.
 - **Alimentação**: conte o seu dia por áudio; a transcrição e a interpretação rodam localmente
   (Whisper + Ollama), com os nutrientes da tabela TACO. Chave de IA paga é opcional.
 - **Agenda** (Google Calendar), tarefas e hábitos, metas de vida, documentos e vencimentos, diário.
