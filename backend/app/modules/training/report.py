@@ -23,11 +23,28 @@ def _tonnes(grams: int) -> str:
     return f"{grams / 1_000_000:.1f} t".replace(".", ",")
 
 
+def grouped_records(recs: list[stats.Record]) -> list[tuple[stats.Record, str]]:
+    """One line per exercise and workout, e.g. 'Carga máxima e volume'."""
+    groups: dict[tuple[int, int], list[stats.Record]] = {}
+    for r in recs:
+        groups.setdefault((r.exercise_id, r.workout_id), []).append(r)
+    out = []
+    for items in groups.values():
+        labels = [items[0].label] + [i.label.lower() for i in items[1:]]
+        text = labels[0] if len(labels) == 1 else ", ".join(labels[:-1]) + " e " + labels[-1]
+        out.append((items[0], text))
+    return out
+
+
 def report_sections(session: Session, ctx: ReportContext) -> list[Section]:
     last_day = ctx.end.fromordinal(ctx.end.toordinal() - 1)
     workouts = stats.load_workouts(session, until=last_day)
+    if any(w.demo for w in workouts):
+        return []  # fictitious demonstration workouts never go into a report
     period = _in(workouts, ctx.start, ctx.end)
-    recs = [r for r in stats.records(session, workouts) if ctx.start <= r.date < ctx.end]
+    recs = grouped_records(
+        [r for r in stats.records(session, workouts) if ctx.start <= r.date < ctx.end]
+    )
     if ctx.kind is ReportKind.DAILY:
         if not period:
             return []
@@ -58,7 +75,7 @@ def report_sections(session: Session, ctx: ReportContext) -> list[Section]:
         section_blocks.append(
             Table(
                 ["Data", "Exercício", "Recorde", "Marca"],
-                [[f"{r.date:%d/%m}", r.exercise, r.label, r.detail] for r in recs[:10]],
+                [[f"{r.date:%d/%m}", r.exercise, label, r.detail] for r, label in recs[:10]],
                 "LLLR",
             )
         )

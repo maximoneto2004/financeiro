@@ -248,6 +248,8 @@ def get_workout(workout_id: int, session: SessionDep) -> WorkoutOut:
 
 
 def _apply(session: SessionDep, workout: Workout, body: WorkoutIn) -> None:
+    if not any(s.reps > 0 for s in body.sets):
+        raise HTTPException(422, "Registre pelo menos uma série com repetições")
     known = set(session.scalars(select(Exercise.id)))
     if any(s.exercise_id not in known for s in body.sets):
         raise HTTPException(422, "Exercício desconhecido")
@@ -282,6 +284,8 @@ def _record_keys(session: SessionDep) -> set[tuple[str, int, date]]:
 
 @router.post("/workouts", response_model=SavedOut, status_code=201)
 def create_workout(body: WorkoutIn, session: SessionDep) -> SavedOut:
+    if not any(s.reps > 0 for s in body.sets):
+        raise HTTPException(422, "Registre pelo menos uma série com repetições")
     if has_demo(session):
         clear_demo(session)  # the first real workout replaces the demonstration
     before = _record_keys(session)

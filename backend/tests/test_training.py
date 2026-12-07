@@ -139,3 +139,23 @@ def test_report_sections(session: Session, client: TestClient, ids: dict[str, in
     assert daily and daily[0].title == "Treino de hoje"
     week = ReportContext(ReportKind.WEEKLY, TODAY - timedelta(6), TODAY + timedelta(1), TODAY)
     assert report_sections(session, week)[0].title == "Treino"
+
+
+def test_empty_workout_is_rejected(client: TestClient, ids: dict[str, int]) -> None:
+    body = {"date": TODAY.isoformat(), "title": "Nada", "sets": []}
+    assert client.post("/api/training/workouts", json=body).status_code == 422
+
+
+def test_reports_skip_demo_and_group_records(session: Session, ids: dict[str, int]) -> None:
+    from app.modules.training.report import grouped_records, report_sections
+    from app.modules.training.seed import seed_demo
+    from app.reports.blocks import ReportContext, ReportKind
+
+    seed_demo(session)
+    session.commit()
+    week = ReportContext(ReportKind.WEEKLY, TODAY - timedelta(27), TODAY + timedelta(1), TODAY)
+    assert report_sections(session, week) == []
+    recs = stats.records(session)
+    grouped = grouped_records(recs)
+    assert len(grouped) < len(recs)
+    assert any(" e " in label for _, label in grouped)
