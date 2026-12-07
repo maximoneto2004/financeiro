@@ -188,16 +188,22 @@ def _table(pdf: ReportPDF, block: Table) -> None:
     widths[wide] = total - narrow * (n - 1)
     align = (block.align or "L" * n).ljust(n, "L")
 
-    pdf.set_font("helvetica", "B", 8)
-    pdf.set_text_color(*MUTED)
-    for i, col in enumerate(block.columns):
-        pdf.cell(widths[i], 6, clean(col), align=align[i])
-    pdf.ln(6)
-    pdf.set_font("helvetica", "", 9)
-    pdf.set_text_color(*INK)
+    def header() -> None:
+        pdf.set_font("helvetica", "B", 8)
+        pdf.set_text_color(*MUTED)
+        for i, col in enumerate(block.columns):
+            pdf.cell(widths[i], 6, clean(col), align=align[i])
+        pdf.ln(6)
+        pdf.set_font("helvetica", "", 9)
+        pdf.set_text_color(*INK)
+
+    if pdf.get_y() > pdf.h - 40:  # not even the header and two rows fit: start on a new page
+        pdf.add_page()
+    header()
     for row in block.rows:
         if pdf.get_y() > pdf.h - 20:
             pdf.add_page()
+            header()  # repeat the column names on the new page
         for i, value in enumerate(row):
             text = _fit(pdf, clean(value), widths[i] - 1.5)
             pdf.cell(widths[i], 5.5, text, align=align[i])
