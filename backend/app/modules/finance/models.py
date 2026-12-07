@@ -237,3 +237,76 @@ class RecurringIncome(Base):
     # Optional text that the incoming transaction description should contain.
     match_text: Mapped[str | None] = mapped_column(String(100))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class MonthlyGoal(Base):
+    """Spending cap and savings target. month=None is the default for every month."""
+
+    __tablename__ = "monthly_goals"
+    __table_args__ = (UniqueConstraint("month", name="uq_monthly_goals_month"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    month: Mapped[str | None] = mapped_column(String(7))
+    max_spend_cents: Mapped[int | None] = mapped_column(BigInteger)
+    save_target_cents: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class Fund(Base):
+    """A savings pot (emergency fund, trip…). Its balance is the sum of its movements."""
+
+    __tablename__ = "funds"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    target_cents: Mapped[int | None] = mapped_column(BigInteger)
+    color: Mapped[str] = mapped_column(String(7), default="#0d9488")
+    icon: Mapped[str | None] = mapped_column(String(20))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    movements: Mapped[list[FundMovement]] = relationship(
+        back_populates="fund", cascade="all, delete-orphan"
+    )
+
+
+class FundMovement(Base):
+    __tablename__ = "fund_movements"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fund_id: Mapped[int] = mapped_column(ForeignKey("funds.id", ondelete="CASCADE"), index=True)
+    date: Mapped[date] = mapped_column(Date)
+    amount_cents: Mapped[int] = mapped_column(BigInteger)  # negative = withdrawal
+    note: Mapped[str | None] = mapped_column(String(200))
+
+    fund: Mapped[Fund] = relationship(back_populates="movements")
+
+
+class ManualAsset(Base):
+    """Assets outside the synced accounts (investments elsewhere, cash, a car…)."""
+
+    __tablename__ = "manual_assets"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    value_cents: Mapped[int] = mapped_column(BigInteger)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class NetWorthGoal(Base):
+    """Gamified net-worth milestones (levels)."""
+
+    __tablename__ = "net_worth_goals"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    target_cents: Mapped[int] = mapped_column(BigInteger)
+    achieved_at: Mapped[date | None] = mapped_column(Date)
+
+
+class NetWorthSnapshot(Base):
+    __tablename__ = "net_worth_snapshots"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    date: Mapped[date] = mapped_column(Date, unique=True)
+    value_cents: Mapped[int] = mapped_column(BigInteger)

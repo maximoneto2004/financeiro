@@ -25,6 +25,7 @@ from app import clock
 from app.config import Settings
 from app.modules.finance.categorize import Categorizer
 from app.modules.finance.demo import clear_demo_data, has_demo_data
+from app.modules.finance.goals import record_snapshot
 from app.modules.finance.models import (
     Account,
     AccountType,
@@ -398,6 +399,7 @@ def _run(session: Session, client: PluggyClient, settings: Settings, *, force: b
     if ok:
         window = clock.today() - timedelta(days=settings.sync_history_days)
         detect_internal_transfers(session, since=window)
+        record_snapshot(session, clock.today())
 
     run.items_synced = len(ok)
     run.new_transactions = sum(r.new_transactions for r in results)

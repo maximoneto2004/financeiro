@@ -10,6 +10,7 @@ def _import_models() -> None:
 def _build() -> Module:
     from app.modules.finance.api import router
     from app.modules.finance.dashboard_api import router as dashboard_router
+    from app.modules.finance.goals_api import router as goals_router
     from app.modules.finance.rules_api import router as rules_router
     from app.modules.finance.scheduler import register_jobs
     from app.modules.finance.seed import seed
@@ -19,7 +20,14 @@ def _build() -> Module:
     return Module(
         key="finance",
         name="Finanças",
-        routers=[router, dashboard_router, transactions_router, rules_router, sync_router],
+        routers=[
+            router,
+            dashboard_router,
+            goals_router,
+            transactions_router,
+            rules_router,
+            sync_router,
+        ],
         register_jobs=register_jobs,
         seed=seed,
         import_models=_import_models,

@@ -252,4 +252,27 @@ em `pluggy_items.last_error` e aparece na tela.
 - O sandbox da nuvem não acessa olinda.bcb.gov.br: o formato foi implementado pela documentação e
   testado com mock; confirmar no PC.
 
-**Próximo passo:** Fase 5 — orçamentos e metas.
+**Fase 5 ✅** Orçamentos e metas (`goals.py`, `goals_api.py`, migração 0006).
+- Orçamento mensal por categoria (`budgets`): o limite vale para os meses seguintes até mudar;
+  categoria-mãe soma as filhas; status ok / atenção (≥ 80%) / estourado. O card do iFood usa o
+  orçamento de Alimentação › Delivery.
+- Meta mensal (`monthly_goals`): gasto máximo e quanto guardar, com progresso.
+- Fundos/reservas (`funds` + `fund_movements`), bens manuais (`manual_assets`).
+- Patrimônio = saldos das contas (Pluggy) + bens manuais − cartões; snapshot diário após a sync;
+  metas gamificadas 20k/30k/40k semeadas uma vez, com data de conquista.
+- Frontend: páginas Orçamentos, Metas e Regras.
+
+**Próximo passo:** correções do teste com dados reais, depois Fase 6.
+
+## Pendências do Máximo
+
+Coisas que só ele pode fazer; o sistema segue funcionando sem elas.
+
+- **Inter PJ** não apareceu no Meu Pluggy: tentar conectar de novo; se não der, usar a API do
+  Inter (Fase 8, precisa do certificado da conta PJ).
+- **Renda em USD**: cadastrar valor e dia em Finanças › Painel (renda recorrente).
+- **UAZAPI** (relatórios no WhatsApp): preencher `UAZAPI_BASE_URL`, `UAZAPI_TOKEN`,
+  `WHATSAPP_REPORT_NUMBER` no `.env`.
+- **Google Agenda**: criar credenciais OAuth (instruções no README quando o módulo existir).
+- **Chave de IA (opcional)**: Claude/OpenAI no `.env`; sem ela, usa Ollama local.
+- **Orçamentos e metas**: definir os limites reais (iFood, gasto do mês, quanto guardar).
