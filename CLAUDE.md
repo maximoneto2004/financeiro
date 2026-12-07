@@ -227,4 +227,16 @@ módulos, `scripts/abrir.py`, `dev.py` libera portas presas. Sync: se `GET /item
 (acontece com itens do Meu Pluggy), segue direto para `GET /accounts?itemId=`; erro por item fica
 em `pluggy_items.last_error` e aparece na tela.
 
-**Próximo passo:** Fase 3 — transações.
+**Fase 3 ✅** Transações.
+- `GET /api/finance/transactions` com filtros (período, conta, PF/PJ, categoria com filhas,
+  "a categorizar", busca em descrição/nota, internas incluir/esconder/só/a conferir, entradas ou
+  saídas) e totais de entradas/gastos que já excluem transferências e pagamento de fatura.
+- `PATCH` de categoria (vira `category_source=user` e devolve sugestão de regra a partir da
+  descrição), notas e transferência interna; categoria em massa.
+- `transfers.py`: pares com mesmo valor, sinais opostos, contas diferentes (sem cartão) e até 3
+  dias; `internal_status` auto → confirmed/rejected (rejeitado nunca volta). Roda após cada sync.
+- Regras: CRUD em `/api/finance/rules`, prévia, aplicar ao criar, recategorizar tudo.
+- Frontend: página Transações com filtros, edição inline, notas, seleção em massa, sugestão de
+  regra e painel de transferências a conferir.
+
+**Próximo passo:** Fase 4 — dashboard e previsão.
