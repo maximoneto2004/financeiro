@@ -81,8 +81,9 @@ export interface TransactionUpdate {
 }
 
 export interface TransferPair {
-  outflow: Transaction;
-  inflow: Transaction;
+  /** One side is null when the bank flagged a transfer whose other account is not synced. */
+  outflow: Transaction | null;
+  inflow: Transaction | null;
 }
 
 export interface Rule {
@@ -283,7 +284,7 @@ export interface SyncStatus {
 }
 
 export interface SyncResult {
-  run_id: number;
+  run_id: number | null;
   status: SyncRun["status"];
   message: string;
 }

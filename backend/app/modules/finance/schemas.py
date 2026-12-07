@@ -94,8 +94,10 @@ class BulkCategory(BaseModel):
 
 
 class TransferPairOut(BaseModel):
-    outflow: TransactionOut
-    inflow: TransactionOut
+    """A detected pair, or a single side when the other account is not synced (e.g. Inter PJ)."""
+
+    outflow: TransactionOut | None
+    inflow: TransactionOut | None
 
 
 class RuleIn(BaseModel):

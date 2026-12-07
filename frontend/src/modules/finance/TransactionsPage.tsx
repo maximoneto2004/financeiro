@@ -183,44 +183,63 @@ export function TransactionsPage({ owner }: { owner: Owner }) {
           }
         >
           <p className="mb-3 text-xs text-slate-500">
-            Achei estes pares com o mesmo valor saindo de uma conta e entrando em outra. Eles ficam
-            fora dos gastos. Confirme ou desfaça.
+            Movimentos entre contas suas (pares com o mesmo valor ou marcados pelo banco). Eles
+            ficam fora dos gastos. Confirme ou desfaça.
           </p>
           <ul className="divide-y divide-slate-100 text-sm">
-            {review.data.slice(0, showAllPairs ? undefined : 3).map(({ outflow, inflow }) => (
-              <li
-                key={outflow.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-2"
-              >
-                <div>
-                  <p className="font-medium">
-                    {formatBRL(Math.abs(outflow.amount_cents))}:{" "}
-                    {accountName.get(outflow.account_id)} → {accountName.get(inflow.account_id)}
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    {formatDate(outflow.date)} “{outflow.description}” · {formatDate(inflow.date)} “
-                    {inflow.description}”
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    onClick={() =>
-                      update.mutate({ id: outflow.id, body: { is_internal_transfer: true } })
-                    }
-                  >
-                    Confirmar
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    onClick={() =>
-                      update.mutate({ id: outflow.id, body: { is_internal_transfer: false } })
-                    }
-                  >
-                    Não é transferência
-                  </Button>
-                </div>
-              </li>
-            ))}
+            {review.data.slice(0, showAllPairs ? undefined : 3).map(({ outflow, inflow }) => {
+              const main = (outflow ?? inflow)!;
+              const amount = formatBRL(Math.abs(main.amount_cents));
+              return (
+                <li
+                  key={main.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-2"
+                >
+                  <div>
+                    {outflow && inflow ? (
+                      <>
+                        <p className="font-medium">
+                          {amount}: {accountName.get(outflow.account_id)} →{" "}
+                          {accountName.get(inflow.account_id)}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {formatDate(outflow.date)} “{outflow.description}” ·{" "}
+                          {formatDate(inflow.date)} “{inflow.description}”
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="font-medium">
+                          {amount} {main.amount_cents < 0 ? "saindo de" : "entrando em"}{" "}
+                          {accountName.get(main.account_id)}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {formatDate(main.date)} “{main.description}” · o banco marcou como
+                          transferência entre contas suas (a outra conta não está sincronizada)
+                        </p>
+                      </>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      onClick={() =>
+                        update.mutate({ id: main.id, body: { is_internal_transfer: true } })
+                      }
+                    >
+                      Confirmar
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      onClick={() =>
+                        update.mutate({ id: main.id, body: { is_internal_transfer: false } })
+                      }
+                    >
+                      Não é transferência
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </Card>
       )}

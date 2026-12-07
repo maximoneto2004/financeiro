@@ -55,7 +55,7 @@ class SyncStatusOut(BaseModel):
 
 
 class SyncResultOut(BaseModel):
-    run_id: int
+    run_id: int | None
     status: SyncStatus
     message: str
 
@@ -92,7 +92,12 @@ def _item_out(state: PluggyItemState) -> ItemOut:
 def sync_status(session: SessionDep) -> SyncStatusOut:
     settings = get_settings()
     configured_ids = settings.pluggy_item_id_list
-    runs = session.scalars(select(SyncRun).order_by(SyncRun.started_at.desc()).limit(10)).all()
+    runs = session.scalars(
+        select(SyncRun)
+        .where(SyncRun.status != SyncStatus.SKIPPED)  # older versions recorded no-op runs
+        .order_by(SyncRun.started_at.desc())
+        .limit(10)
+    ).all()
     states = session.scalars(
         select(PluggyItemState).where(PluggyItemState.item_id.in_(configured_ids))
     ).all()

@@ -212,16 +212,17 @@ def transfers_to_review(session: SessionDep) -> list[TransferPairOut]:
     pairs: list[TransferPairOut] = []
     seen: set[int] = set()
     for tx in txs:
-        if tx.id in seen or tx.amount_cents > 0:
+        if tx.id in seen:
             continue
         other = by_id.get(tx.transfer_pair_id or -1)
-        if other is None:
-            continue
-        seen.update({tx.id, other.id})
+        seen.update({tx.id, *([other.id] if other else [])})
+        sides = [tx] if other is None else [tx, other]
+        out = next((t for t in sides if t.amount_cents < 0), None)
+        inc = next((t for t in sides if t.amount_cents > 0), None)
         pairs.append(
             TransferPairOut(
-                outflow=TransactionOut.model_validate(tx),
-                inflow=TransactionOut.model_validate(other),
+                outflow=TransactionOut.model_validate(out) if out else None,
+                inflow=TransactionOut.model_validate(inc) if inc else None,
             )
         )
     return pairs

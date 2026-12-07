@@ -9,7 +9,6 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     Date,
-    DateTime,
     Enum,
     ForeignKey,
     Integer,
@@ -19,7 +18,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db import Base
+from app.db import Base, UTCDateTime
 
 
 def utcnow() -> datetime:
@@ -105,9 +104,11 @@ class Account(Base):
     number: Mapped[str | None] = mapped_column(String(50))
     provider_item_id: Mapped[str | None] = mapped_column(String(100))
     balance_cents: Mapped[int | None] = mapped_column(BigInteger)
-    balance_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    balance_updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     # True once the user edits owner_type, so syncs stop guessing PF/PJ for this account.
     owner_locked: Mapped[bool] = mapped_column(Boolean, default=False)
+    # The user renamed the account or institution: syncs keep their labels.
+    labels_locked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
     transactions: Mapped[list[Transaction]] = relationship(back_populates="account")
 
@@ -158,10 +159,8 @@ class Transaction(Base):
     provider_category_id: Mapped[str | None] = mapped_column(String(20))
     operation_type: Mapped[str | None] = mapped_column(String(50))
     notes: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utcnow, onupdate=utcnow
-    )
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)
 
     account: Mapped[Account] = relationship(back_populates="transactions")
     category: Mapped[Category | None] = relationship()
@@ -197,8 +196,8 @@ class SyncRun(Base):
     __tablename__ = "sync_runs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     status: Mapped[SyncStatus] = mapped_column(_enum(SyncStatus, "sync_status"))
     items_synced: Mapped[int] = mapped_column(Integer, default=0)
     new_transactions: Mapped[int] = mapped_column(Integer, default=0)
@@ -216,10 +215,10 @@ class PluggyItemState(Base):
     status: Mapped[str | None] = mapped_column(String(40))
     execution_status: Mapped[str | None] = mapped_column(String(40))
     error_code: Mapped[str | None] = mapped_column(String(60))
-    consent_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    last_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    consent_expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    last_updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    checked_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    last_synced_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     last_error: Mapped[str | None] = mapped_column(Text)
 
 
@@ -288,9 +287,7 @@ class ManualAsset(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100))
     value_cents: Mapped[int] = mapped_column(BigInteger)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utcnow, onupdate=utcnow
-    )
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)
 
 
 class NetWorthGoal(Base):

@@ -27,7 +27,8 @@ from app.modules.finance.models import (
     Transaction,
     TransactionStatus,
 )
-from app.modules.finance.sync import run_sync
+from app.modules.finance.pluggy.schemas import PluggyAccount
+from app.modules.finance.sync import item_institution, run_sync
 from tests.pluggy_fake import ITEM_ID, FakePluggy, load
 
 
@@ -121,6 +122,8 @@ def test_manual_sync_is_skipped_without_new_data(db: Session, settings: Settings
     fake.item["lastUpdatedAt"] = "2026-12-01T09:00:00.000Z"  # older than our last sync
     result = run_sync(db, fake.client(), settings)
     assert result.status == SyncStatus.SKIPPED
+    assert result.run_id is None
+    assert db.scalar(select(func.count()).select_from(SyncRun)) == 1  # no-op runs are not kept
 
 
 def test_pending_replaced_by_new_id_is_removed(db: Session, settings: Settings) -> None:
@@ -199,3 +202,18 @@ def test_unknown_item_reports_clear_error(db: Session, settings: Settings) -> No
     state = db.scalar(select(PluggyItemState))
     assert state is not None and state.last_error is not None
     assert "Connected Items" in state.last_error
+
+
+def test_item_institution_names_cards_by_their_bank() -> None:
+    bank = PluggyAccount(id="a", type="BANK", name="Conta Banco Inter", marketingName=None)
+    card = PluggyAccount(id="b", type="CREDIT", name="GOLD", marketingName="GOLD")
+    assert item_institution([card, bank], "MeuPluggy") == "Banco Inter"
+    assert item_institution([card], "Nubank") == "Nubank"
+    assert item_institution([card], None) == "GOLD"
+
+
+def test_sync_run_times_are_utc_aware(db: Session, settings: Settings) -> None:
+    run_sync(db, FakePluggy().client(), settings)
+    db.expire_all()
+    run = db.scalars(select(SyncRun)).one()
+    assert run.started_at.tzinfo is not None

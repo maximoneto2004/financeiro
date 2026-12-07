@@ -104,6 +104,8 @@ def test_review_confirm_and_undo(
     session.expire_all()
     t5 = session.get(Transaction, data["t5"])
     assert t5 is not None and not t5.is_internal_transfer
+    # The transfer category is dropped, otherwise it would still be left out of the totals.
+    assert t5.category_id == data["cat:A categorizar"]
     # Undone pairs are not detected again.
     assert detect_internal_transfers(session) == 0
 
@@ -175,3 +177,20 @@ def test_confirm_all(client: TestClient, session: Session, data: dict[str, int])
     session.commit()
     assert client.post("/api/finance/transfers/confirm-all").json() == {"confirmed": 4}
     assert client.get("/api/finance/transfers/review").json() == []
+
+
+def test_bank_flagged_transfer_without_pair_is_reviewed(
+    client: TestClient, session: Session, data: dict[str, int]
+) -> None:
+    t8 = session.get(Transaction, data["t8"])
+    assert t8 is not None
+    t8.category_id = data[f"cat:{INTERNAL_TRANSFER}"]
+    t8.category_source = CategorySource.PROVIDER
+    t8.is_internal_transfer = True
+    t8.internal_status = InternalStatus.AUTO
+    session.commit()
+
+    review = client.get("/api/finance/transfers/review").json()
+    assert len(review) == 1
+    assert review[0]["outflow"]["id"] == data["t8"] and review[0]["inflow"] is None
+    assert client.post("/api/finance/transfers/confirm-all").json() == {"confirmed": 1}

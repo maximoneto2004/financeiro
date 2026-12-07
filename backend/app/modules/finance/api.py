@@ -105,6 +105,7 @@ def month_summary(
 
 class AccountUpdate(BaseModel):
     name: str | None = None
+    institution: str | None = None
     owner_type: OwnerType | None = None
     active: bool | None = None
 
@@ -116,6 +117,10 @@ def update_account(account_id: int, body: AccountUpdate, session: SessionDep) ->
         raise HTTPException(404, "Conta não encontrada")
     if body.name is not None:
         account.name = body.name
+        account.labels_locked = True  # syncs keep the user's labels
+    if body.institution is not None:
+        account.institution = body.institution
+        account.labels_locked = True
     if body.owner_type is not None:
         account.owner_type = body.owner_type
         account.owner_locked = True  # syncs stop guessing PF/PJ for this account

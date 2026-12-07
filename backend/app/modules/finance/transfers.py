@@ -3,6 +3,8 @@
 Heuristic: two transactions on different (non credit card) accounts with the same absolute
 amount, opposite signs and dates at most MAX_DAYS apart. Matches are marked with
 internal_status=auto so the user can confirm or undo them; undone ones are never re-marked.
+Transactions the bank itself labels as a transfer between the user's accounts are also marked
+auto without a pair (the other side may live in an account that is not synced).
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modules.finance.defaults import INTERNAL_TRANSFER, category_paths
+from app.modules.finance.defaults import INTERNAL_TRANSFER, UNCATEGORIZED, category_paths
 from app.modules.finance.models import (
     Account,
     AccountType,
@@ -97,9 +99,18 @@ def set_internal(session: Session, tx: Transaction, internal: bool) -> list[Tran
         other = session.get(Transaction, tx.transfer_pair_id)
         if other is not None:
             affected.append(other)
+    paths = category_paths(session)
+    internal_category = paths.get(INTERNAL_TRANSFER)
     for item in affected:
         item.is_internal_transfer = internal
         item.internal_status = InternalStatus.CONFIRMED if internal else InternalStatus.REJECTED
         if not internal:
             item.transfer_pair_id = None
+            if (
+                item.category_id == internal_category
+                and item.category_source != CategorySource.USER
+            ):
+                # Otherwise the transfer-kind category would still keep it out of the totals.
+                item.category_id = paths.get(UNCATEGORIZED)
+                item.category_source = CategorySource.DEFAULT
     return affected

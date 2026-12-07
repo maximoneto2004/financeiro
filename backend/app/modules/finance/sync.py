@@ -73,7 +73,7 @@ class ItemResult:
 
 @dataclass
 class SyncResult:
-    run_id: int
+    run_id: int | None
     status: SyncStatus
     message: str
     items: list[ItemResult] = field(default_factory=list)
@@ -108,11 +108,55 @@ def guess_owner(account: PluggyAccount, connector_name: str | None) -> OwnerType
     return OwnerType.PJ if PJ_HINTS.search(text) else OwnerType.PF
 
 
-def institution_name(account: PluggyAccount, connector_name: str | None) -> str:
-    # Meu Pluggy items may report the MeuPluggy connector itself instead of the bank.
+KNOWN_INSTITUTIONS: tuple[tuple[str, str], ...] = (
+    (r"\binter\b", "Banco Inter"),
+    (r"picpay", "PicPay"),
+    (r"nu ?bank|\bnu pagamentos", "Nubank"),
+    (r"ita[uú]", "Itaú"),
+    (r"bradesco", "Bradesco"),
+    (r"santander", "Santander"),
+    (r"caixa", "Caixa"),
+    (r"banco do brasil|\bbb\b", "Banco do Brasil"),
+    (r"\bc6\b", "C6 Bank"),
+    (r"mercado ?pago", "Mercado Pago"),
+    (r"\bwise\b", "Wise"),
+    (r"sicoob", "Sicoob"),
+    (r"sicredi", "Sicredi"),
+    (r"\bxp\b", "XP"),
+    (r"btg", "BTG Pactual"),
+    (r"neon", "Neon"),
+    (r"pagbank|pagseguro", "PagBank"),
+)
+
+
+def known_institution(*texts: str | None) -> str | None:
+    for text in texts:
+        if not text:
+            continue
+        for pattern, name in KNOWN_INSTITUTIONS:
+            if re.search(pattern, text, re.IGNORECASE):
+                return name
+    return None
+
+
+def item_institution(accounts: list[PluggyAccount], connector_name: str | None) -> str:
+    """One institution name for every account of an item.
+
+    Meu Pluggy items report the MeuPluggy connector instead of the bank, and card accounts are
+    often named only by their product ("GOLD"), so look for a known bank in any account label,
+    preferring bank accounts, before falling back to the bank account's own name.
+    """
     if connector_name and "pluggy" not in connector_name.lower():
         return connector_name
-    return account.marketingName or account.name or "Open Finance"
+    ordered = sorted(accounts, key=lambda a: a.type.upper() != "BANK")
+    for account in ordered:
+        found = known_institution(account.name, account.marketingName, account.owner)
+        if found:
+            return found
+    if ordered:
+        first = ordered[0]
+        return first.name or first.marketingName or "Open Finance"
+    return "Open Finance"
 
 
 def account_type(account: PluggyAccount) -> AccountType:
@@ -160,7 +204,7 @@ class Synchronizer:
 
     # -- accounts ---------------------------------------------------------------------------
     def _upsert_account(
-        self, remote: PluggyAccount, item: PluggyItem | None, item_id: str
+        self, remote: PluggyAccount, item: PluggyItem | None, item_id: str, institution: str
     ) -> Account:
         connector = item.connector.name if item and item.connector else None
         account = self.session.scalar(select(Account).where(Account.external_id == remote.id))
@@ -185,8 +229,9 @@ class Synchronizer:
             self.session.add(account)
         elif not account.owner_locked:
             account.owner_type = guess_owner(remote, connector)
-        account.institution = institution_name(remote, connector)
-        account.name = remote.marketingName or remote.name
+        if not account.labels_locked:
+            account.institution = institution
+            account.name = remote.marketingName or remote.name
         account.type = account_type(remote)
         account.number = remote.number
         account.provider_item_id = item_id
@@ -328,8 +373,10 @@ class Synchronizer:
         if item is None and not remote_accounts:
             result.error = ITEM_NOT_FOUND
             return result
+        connector = item.connector.name if item and item.connector else None
+        institution = item_institution(remote_accounts, connector)
         for remote_account in remote_accounts:
-            account = self._upsert_account(remote_account, item, item_id)
+            account = self._upsert_account(remote_account, item, item_id, institution)
             new, updated = self._sync_transactions(account, remote_account.id)
             result.accounts += 1
             result.new_transactions += new
@@ -365,20 +412,21 @@ def run_sync(
 
 
 def _run(session: Session, client: PluggyClient, settings: Settings, *, force: bool) -> SyncResult:
+    sync = Synchronizer(session, client, settings)
+    try:
+        # A no-op check is not worth a row in the history (it happens after every restart).
+        if not force and not sync.has_new_data():
+            message = "Sem dados novos: a Pluggy atualiza cerca de 1x a cada 24h."
+            return SyncResult(None, SyncStatus.SKIPPED, message)
+    except PluggyAPIError as exc:
+        run = SyncRun(status=SyncStatus.RUNNING)
+        session.add(run)
+        session.commit()
+        return _fail(session, run, str(exc))
+
     run = SyncRun(status=SyncStatus.RUNNING)
     session.add(run)
     session.commit()
-    sync = Synchronizer(session, client, settings)
-
-    try:
-        if not force and not sync.has_new_data():
-            run.status = SyncStatus.SKIPPED
-            run.error = "Sem dados novos: a Pluggy atualiza cerca de 1x a cada 24h."
-            run.finished_at = datetime.now(UTC)
-            session.commit()
-            return SyncResult(run.id, run.status, run.error)
-    except PluggyAPIError as exc:
-        return _fail(session, run, str(exc))
 
     results: list[ItemResult] = []
     for item_id in settings.pluggy_item_id_list:
