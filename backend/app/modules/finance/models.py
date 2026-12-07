@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import enum
 from datetime import UTC, date, datetime
+from datetime import date as Day  # for columns declared after a field named "date"
 
 from sqlalchemy import (
     BigInteger,
@@ -152,6 +153,10 @@ class Transaction(Base):
     status: Mapped[TransactionStatus] = mapped_column(
         _enum(TransactionStatus, "transaction_status"), default=TransactionStatus.POSTED
     )
+    # Card installments: Pluggy's own date (before re-dating) and the installment position.
+    provider_date: Mapped[Day | None] = mapped_column(Date)
+    installment_number: Mapped[int | None] = mapped_column(Integer)
+    installment_total: Mapped[int | None] = mapped_column(Integer)
     category_source: Mapped[CategorySource] = mapped_column(
         _enum(CategorySource, "category_source"), default=CategorySource.DEFAULT
     )

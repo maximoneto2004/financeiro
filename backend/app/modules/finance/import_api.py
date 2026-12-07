@@ -28,7 +28,7 @@ from app.modules.finance.models import (
     Source,
     Transaction,
 )
-from app.modules.finance.recurring import detect_recurring, set_override
+from app.modules.finance.recurring import ai_spending, detect_recurring, set_override
 from app.modules.finance.schemas import AccountOut, TransactionOut
 from app.modules.finance.transfers import detect_internal_transfers
 
@@ -219,8 +219,23 @@ class ChargeOut(BaseModel):
     ignored: bool
 
 
+class AiMonthOut(BaseModel):
+    month: str
+    cents: int
+
+
+class AiToolOut(BaseModel):
+    key: str
+    name: str
+    monthly_cents: int
+    last_date: dt.date
+    charges: int
+    months: list[AiMonthOut]
+
+
 class RecurringOut(BaseModel):
     charges: list[ChargeOut]
+    ai_tools: list[AiToolOut]
     monthly_cents: int
     annual_cents: int
     ai_monthly_cents: int
@@ -230,11 +245,24 @@ class RecurringOut(BaseModel):
 @router.get("/recurring", response_model=RecurringOut)
 def recurring(session: SessionDep, owner: OwnerFilter = OwnerFilter.ALL) -> RecurringOut:
     charges = detect_recurring(session, owner)
-    counted = [c for c in charges if c.active and not c.ignored]
-    monthly = sum(c.monthly_cents for c in counted)
-    ai_monthly = sum(c.monthly_cents for c in counted if c.is_ai)
+    tools = ai_spending(session, owner)
+    # AI is counted by its 90-day average (usage billing), the rest by detected cadence.
+    ai_monthly = sum(t.monthly_cents for t in tools)
+    others = sum(c.monthly_cents for c in charges if c.active and not c.ignored and not c.is_ai)
+    monthly = others + ai_monthly
     return RecurringOut(
         charges=[ChargeOut.model_validate(c, from_attributes=True) for c in charges],
+        ai_tools=[
+            AiToolOut(
+                key=t.key,
+                name=t.name,
+                monthly_cents=t.monthly_cents,
+                last_date=t.last_date,
+                charges=t.charges,
+                months=[AiMonthOut(month=m, cents=c) for m, c in t.months],
+            )
+            for t in tools
+        ],
         monthly_cents=monthly,
         annual_cents=monthly * 12,
         ai_monthly_cents=ai_monthly,

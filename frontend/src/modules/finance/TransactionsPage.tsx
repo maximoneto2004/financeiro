@@ -543,6 +543,11 @@ function TransactionRow({
       <td className="py-2 pr-3 align-top">
         <div className="flex flex-wrap items-center gap-1.5">
           <span>{tx.description}</span>
+          {tx.installment_number && tx.installment_total && tx.installment_total > 1 && (
+            <Badge>
+              parcela {tx.installment_number}/{tx.installment_total}
+            </Badge>
+          )}
           {tx.status === "pending" && <Badge tone="amber">pendente</Badge>}
           {tx.is_internal_transfer && (
             <Badge tone={tx.internal_status === "confirmed" ? "slate" : "blue"}>

@@ -45,6 +45,8 @@ export interface Transaction {
   internal_status: "auto" | "confirmed" | "rejected" | null;
   transfer_pair_id: number | null;
   notes: string | null;
+  installment_number: number | null;
+  installment_total: number | null;
 }
 
 export interface TransactionFilters {
@@ -336,8 +338,18 @@ export interface RecurringCharge {
   ignored: boolean;
 }
 
+export interface AiTool {
+  key: string;
+  name: string;
+  monthly_cents: number;
+  last_date: string;
+  charges: number;
+  months: { month: string; cents: number }[];
+}
+
 export interface RecurringOverview {
   charges: RecurringCharge[];
+  ai_tools: AiTool[];
   monthly_cents: number;
   annual_cents: number;
   ai_monthly_cents: number;

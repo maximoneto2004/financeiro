@@ -62,6 +62,8 @@ class TransactionOut(ORMModel):
     internal_status: InternalStatus | None
     transfer_pair_id: int | None
     notes: str | None
+    installment_number: int | None = None
+    installment_total: int | None = None
 
 
 class TransactionPage(BaseModel):

@@ -11,6 +11,7 @@ Rules this module guarantees:
 
 from __future__ import annotations
 
+import calendar
 import logging
 import re
 import threading
@@ -18,11 +19,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import clock
 from app.config import Settings
+from app.core_models import AppMeta
 from app.modules.finance.categorize import Categorizer
 from app.modules.finance.demo import clear_demo_data, has_demo_data
 from app.modules.finance.goals import record_snapshot
@@ -159,6 +161,54 @@ def item_institution(accounts: list[PluggyAccount], connector_name: str | None) 
     return "Open Finance"
 
 
+FULL_RESYNC_KEY = "finance_full_resync_v1"  # set after one full re-read (installment fix)
+
+
+def add_months(day: date, months: int) -> date:
+    index = day.year * 12 + day.month - 1 + months
+    year, month = divmod(index, 12)
+    last = calendar.monthrange(year, month + 1)[1]
+    return date(year, month + 1, min(day.day, last))
+
+
+def installment_dates(remotes: list[PluggyTransaction], is_card: bool) -> dict[str, date]:
+    """New dates for card installments that Pluggy returns all on the purchase date.
+
+    Some banks send every installment of a purchase (the future ones as PENDING) with the
+    purchase date, which would count the whole purchase in one month. When several rows share
+    description, amount and date, installment n is moved n-1 months after the first one. Rows
+    without installment numbers are treated the same way on cards when some of them are pending
+    (posted first). Banks that already date each installment by its bill are left untouched.
+    """
+    if not is_card:
+        return {}
+    groups: dict[tuple[str, float, date], list[PluggyTransaction]] = {}
+    for remote in remotes:
+        key = (remote.description.strip().lower(), remote.amount, remote.date.date())
+        groups.setdefault(key, []).append(remote)
+    out: dict[str, date] = {}
+    for rows in groups.values():
+        if len(rows) < 2:
+            continue
+        base = rows[0].date.date()
+        numbers = [
+            r.creditCardMetadata.installmentNumber if r.creditCardMetadata else None for r in rows
+        ]
+        if all(n is not None for n in numbers) and len(set(numbers)) > 1:
+            first = min(n for n in numbers if n is not None)
+            for remote, number in zip(rows, numbers, strict=True):
+                assert number is not None
+                if number > first:
+                    out[remote.id] = add_months(base, number - first)
+        elif all(n is None for n in numbers) and any(
+            (r.status or "").upper() == "PENDING" for r in rows
+        ):
+            ordered = sorted(rows, key=lambda r: ((r.status or "").upper() == "PENDING", r.id))
+            for offset, remote in enumerate(ordered[1:], start=1):
+                out[remote.id] = add_months(base, offset)
+    return out
+
+
 def account_type(account: PluggyAccount) -> AccountType:
     if account.type.upper() == "CREDIT" or (account.subtype or "").upper() == "CREDIT_CARD":
         return AccountType.CREDIT_CARD
@@ -248,16 +298,21 @@ class Synchronizer:
         has_history = self.session.scalar(
             select(Transaction.id).where(Transaction.account_id == account.id).limit(1)
         )
-        days = self.settings.sync_window_days if has_history else self.settings.sync_history_days
+        full = not has_history or self.session.get(AppMeta, FULL_RESYNC_KEY) is None
+        days = self.settings.sync_history_days if full else self.settings.sync_window_days
         return self.today - timedelta(days=days)
 
     def _sync_transactions(self, account: Account, remote_id: str) -> tuple[int, int]:
         date_from = self._window_start(account)
+        # Card installments can be dated in future bill cycles: do not cut them off at today.
+        date_to = None if account.type == AccountType.CREDIT_CARD else self.today
+        remotes = list(self.client.iter_transactions(remote_id, date_from, date_to))
+        dates = installment_dates(remotes, account.type == AccountType.CREDIT_CARD)
         seen: set[str] = set()
         new = updated = 0
-        for remote in self.client.iter_transactions(remote_id, date_from, self.today):
+        for remote in remotes:
             seen.add(remote.id)
-            created = self._upsert_transaction(account, remote)
+            created = self._upsert_transaction(account, remote, dates.get(remote.id))
             new += created
             updated += not created
         self._drop_vanished_pending(account, date_from, seen)
@@ -274,7 +329,9 @@ class Synchronizer:
             )
         )
 
-    def _upsert_transaction(self, account: Account, remote: PluggyTransaction) -> bool:
+    def _upsert_transaction(
+        self, account: Account, remote: PluggyTransaction, redated: date | None = None
+    ) -> bool:
         tx = self._find_existing(account, remote)
         created = tx is None
         if tx is None:
@@ -282,7 +339,11 @@ class Synchronizer:
             self.session.add(tx)
         tx.external_id = remote.id
         tx.account_id = account.id
-        tx.date = remote.date.date()
+        tx.provider_date = remote.date.date()
+        tx.date = redated or tx.provider_date
+        meta = remote.creditCardMetadata
+        tx.installment_number = meta.installmentNumber if meta else None
+        tx.installment_total = meta.totalInstallments if meta else None
         tx.amount_cents = signed_cents(remote)
         tx.description = (remote.description or "")[:255]
         tx.raw_description = (remote.descriptionRaw or remote.description or "")[:255]
@@ -317,7 +378,7 @@ class Synchronizer:
                 Transaction.account_id == account.id,
                 Transaction.source == Source.PLUGGY,
                 Transaction.status == TransactionStatus.PENDING,
-                Transaction.date >= date_from,
+                func.coalesce(Transaction.provider_date, Transaction.date) >= date_from,
             )
         ).all()
         for tx in stale:
@@ -387,8 +448,8 @@ class Synchronizer:
     def has_new_data(self) -> bool:
         """True when some item was refreshed at Pluggy after our last successful sync."""
         previous = last_success(self.session)
-        if previous is None:
-            return True
+        if previous is None or self.session.get(AppMeta, FULL_RESYNC_KEY) is None:
+            return True  # never synced, or a one-time full re-read is pending
         since = _aware(previous.started_at)
         if datetime.now(UTC) - since >= MIN_INTERVAL:
             return True
@@ -448,6 +509,8 @@ def _run(session: Session, client: PluggyClient, settings: Settings, *, force: b
         window = clock.today() - timedelta(days=settings.sync_history_days)
         detect_internal_transfers(session, since=window)
         record_snapshot(session, clock.today())
+    if results and len(ok) == len(results) and session.get(AppMeta, FULL_RESYNC_KEY) is None:
+        session.add(AppMeta(key=FULL_RESYNC_KEY, value=datetime.now(UTC).isoformat()))
 
     run.items_synced = len(ok)
     run.new_transactions = sum(r.new_transactions for r in results)

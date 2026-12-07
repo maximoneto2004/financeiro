@@ -139,8 +139,13 @@ def test_manual_account_and_transaction(client: TestClient, account: Account) ->
 
 
 def test_merchant_key() -> None:
-    assert merchant_key("ANTHROPIC* CLAUDE.AI SUBSCRIPTION 8812") == "anthropic claude ai"
+    assert merchant_key("ANTHROPIC* CLAUDE.AI SUBSCRIPTION 8812") == "anthropic"
+    assert merchant_key("Anthropic San Francisco") == "anthropic"
+    assert merchant_key("OPENAI *CHATGPT SUBSCR") == "openai"
     assert merchant_key("Compra cartao NETFLIX.COM 1234") == "netflix"
+    assert merchant_key("APPLECOMBILL BRA") == "apple"
+    assert merchant_key("EBN*FERRAMENTA XYZ NLD") == merchant_key("DM *FERRAMENTA XYZ")
+    assert merchant_key("PADARIA EXEMPLO SAO PAULO BR") == "padaria exemplo"
 
 
 def test_detects_monthly_subscriptions(
@@ -170,15 +175,56 @@ def test_detects_monthly_subscriptions(
         )
     session.commit()
     charges = {c.key: c for c in detect_recurring(session)}
-    assert set(charges) == {"anthropic claude ai", "netflix"}
-    claude = charges["anthropic claude ai"]
+    assert set(charges) == {"anthropic", "netflix"}
+    claude = charges["anthropic"]
     assert claude.is_ai and claude.active and claude.cadence == "monthly"
     assert claude.next_date == date(2026, 12, 3)
     assert not charges["netflix"].is_ai
 
     data = client.get("/api/finance/recurring").json()
-    assert data["ai_monthly_cents"] == claude.monthly_cents
+    ai = data["ai_tools"]
+    assert [t["key"] for t in ai] == ["anthropic"]
+    assert data["ai_monthly_cents"] == ai[0]["monthly_cents"] > 0
     client.patch("/api/finance/recurring/netflix", json={"ignored": True})
     data = client.get("/api/finance/recurring").json()
-    assert data["monthly_cents"] == claude.monthly_cents
-    assert data["annual_cents"] == claude.monthly_cents * 12
+    assert data["monthly_cents"] == data["ai_monthly_cents"]
+    assert data["annual_cents"] == data["monthly_cents"] * 12
+
+
+def test_usage_billed_ai_and_price_bands(
+    session: Session, account: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.modules.finance.recurring import ai_spending
+
+    monkeypatch.setattr(clock, "today", lambda: date(2026, 12, 20))
+    rows = [
+        # API credits: several charges a month, irregular days and amounts.
+        ("OPENAI SAN FRANCISCO", -5000, date(2026, 9, 2)),
+        ("OPENAI SAN FRANCISCO", -12000, date(2026, 9, 25)),
+        ("OPENAI SAN FRANCISCO", -9000, date(2026, 10, 14)),
+        ("OPENAI SAN FRANCISCO", -8000, date(2026, 11, 3)),
+        ("OPENAI SAN FRANCISCO", -10000, date(2026, 12, 9)),
+    ]
+    for month in (8, 9, 10, 11):  # two Apple subscriptions on the same merchant
+        rows.append(("APPLE.COM/BILL", -1990, date(2026, month, 5)))
+        rows.append(("APPLECOMBILL BRA", -5490, date(2026, month, 18)))
+    paths = category_paths(session)
+    for n, (desc, cents, day) in enumerate(rows):
+        session.add(
+            Transaction(
+                external_id=f"u{n}",
+                account_id=account.id,
+                date=day,
+                amount_cents=cents,
+                description=desc,
+                source=Source.MANUAL,
+                category_id=paths["A categorizar"],
+            )
+        )
+    session.commit()
+    charges = {c.key: c for c in detect_recurring(session)}
+    assert "openai" in charges and charges["openai"].is_ai  # >= 3 of the last 4 months
+    assert {"apple #20", "apple #55"} <= set(charges)
+    tools = ai_spending(session)
+    assert tools[0].key == "openai" and tools[0].charges == 4  # last 90 days
+    assert dict(tools[0].months)["2026-09"] == 17000

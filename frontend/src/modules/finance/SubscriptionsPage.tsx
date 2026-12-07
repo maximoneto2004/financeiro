@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Badge, Button, Card, Empty, StatCard } from "../../components/ui";
-import { formatBRL, formatDate } from "../../lib/format";
-import { api, type Owner, type RecurringCharge } from "./api";
+import { formatBRL, formatDate, formatShortMonth } from "../../lib/format";
+import { api, type AiTool, type Owner, type RecurringCharge } from "./api";
 
 export function SubscriptionsPage({ owner }: { owner: Owner }) {
   const queryClient = useQueryClient();
@@ -23,9 +23,8 @@ export function SubscriptionsPage({ owner }: { owner: Owner }) {
       <Empty>{recurring.isError ? "Não consegui carregar as assinaturas." : "Carregando…"}</Empty>
     );
 
-  const active = data.charges.filter((c) => c.active && !c.ignored);
-  const ai = active.filter((c) => c.is_ai);
-  const others = data.charges.filter((c) => !c.active || c.ignored);
+  const active = data.charges.filter((c) => c.active && !c.ignored && !c.is_ai);
+  const others = data.charges.filter((c) => (!c.active || c.ignored) && !c.is_ai);
 
   return (
     <div className="space-y-6">
@@ -33,14 +32,14 @@ export function SubscriptionsPage({ owner }: { owner: Owner }) {
         <StatCard
           label="Assinaturas por mês"
           value={formatBRL(data.monthly_cents)}
-          hint={`${active.length} cobranças ativas`}
+          hint={`${active.length + data.ai_tools.length} cobranças ativas`}
         />
         <StatCard label="Por ano" value={formatBRL(data.annual_cents)} />
         <StatCard
           label="IA por mês"
           value={formatBRL(data.ai_monthly_cents)}
           tone="text-violet-700"
-          hint={`${ai.length} ferramentas de IA`}
+          hint={`${data.ai_tools.length} ferramentas de IA`}
         />
         <StatCard
           label="IA por ano"
@@ -49,11 +48,7 @@ export function SubscriptionsPage({ owner }: { owner: Owner }) {
         />
       </div>
 
-      {ai.length > 0 && (
-        <Card title="Ferramentas de IA">
-          <ChargeList charges={ai} onUpdate={(key, body) => update.mutate({ key, body })} />
-        </Card>
-      )}
+      {data.ai_tools.length > 0 && <AiToolsCard tools={data.ai_tools} />}
 
       <Card title="Cobranças recorrentes">
         <p className="mb-3 text-xs text-slate-500">
@@ -63,10 +58,7 @@ export function SubscriptionsPage({ owner }: { owner: Owner }) {
         {active.length === 0 ? (
           <Empty>Nenhuma cobrança recorrente encontrada ainda.</Empty>
         ) : (
-          <ChargeList
-            charges={active.filter((c) => !c.is_ai)}
-            onUpdate={(key, body) => update.mutate({ key, body })}
-          />
+          <ChargeList charges={active} onUpdate={(key, body) => update.mutate({ key, body })} />
         )}
       </Card>
 
@@ -163,5 +155,52 @@ function ChargeList({
         </li>
       ))}
     </ul>
+  );
+}
+
+function AiToolsCard({ tools }: { tools: AiTool[] }) {
+  const months = tools[0]?.months.map((m) => m.month) ?? [];
+  return (
+    <Card title="Ferramentas de IA">
+      <p className="mb-3 text-xs text-slate-500">
+        Tudo o que foi cobrado por ferramentas de IA, mês a mês, mesmo sem data fixa (créditos de
+        API, várias cobranças no mês). A média usa os últimos 90 dias.
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-slate-500">
+            <tr>
+              <th className="py-2">Ferramenta</th>
+              {months.map((m) => (
+                <th key={m} className="text-right font-normal">
+                  {formatShortMonth(m)}
+                </th>
+              ))}
+              <th className="text-right">Média/mês</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {tools.map((tool) => (
+              <tr key={tool.key}>
+                <td className="py-2 font-medium">
+                  {tool.name}
+                  <span className="block text-xs font-normal text-slate-500">
+                    {tool.charges} cobranças em 90 dias · última {formatDate(tool.last_date)}
+                  </span>
+                </td>
+                {tool.months.map((m) => (
+                  <td key={m.month} className="text-right text-slate-600 tabular-nums">
+                    {m.cents ? formatBRL(m.cents) : "—"}
+                  </td>
+                ))}
+                <td className="text-right font-medium text-violet-700 tabular-nums">
+                  {formatBRL(tool.monthly_cents)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
   );
 }

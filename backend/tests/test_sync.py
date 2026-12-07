@@ -217,3 +217,58 @@ def test_sync_run_times_are_utc_aware(db: Session, settings: Settings) -> None:
     db.expire_all()
     run = db.scalars(select(SyncRun)).one()
     assert run.started_at.tzinfo is not None
+
+
+def _card_row(tx_id: str, status: str, number: int | None) -> dict[str, object]:
+    row: dict[str, object] = {
+        "id": tx_id,
+        "accountId": "acc-card-pf",
+        "date": "2026-09-12T00:00:00.000Z",
+        "description": "LOJA EXEMPLO 3X",
+        "amount": 100.0,
+        "type": "DEBIT",
+        "status": status,
+    }
+    if number is not None:
+        row["creditCardMetadata"] = {"installmentNumber": number, "totalInstallments": 3}
+    return row
+
+
+def test_installments_on_purchase_date_are_spread_by_month(db: Session, settings: Settings) -> None:
+    fake = FakePluggy()
+    fake.transactions["acc-card-pf"][0]["results"] += [
+        _card_row("inst-1", "POSTED", 1),
+        _card_row("inst-2", "PENDING", 2),
+        _card_row("inst-3", "PENDING", 3),
+    ]
+    run_sync(db, fake.client(), settings)
+    dates = {t.external_id: t.date for t in db.scalars(select(Transaction))}
+    assert dates["inst-1"] == date(2026, 9, 12)
+    assert dates["inst-2"] == date(2026, 10, 12)
+    assert dates["inst-3"] == date(2026, 11, 12)
+    inst = _tx(db, "inst-3")
+    assert inst.installment_number == 3 and inst.provider_date == date(2026, 9, 12)
+
+
+def test_identical_pending_card_rows_without_metadata_are_spread() -> None:
+    from app.modules.finance.pluggy.schemas import PluggyTransaction
+    from app.modules.finance.sync import installment_dates
+
+    rows = [
+        PluggyTransaction.model_validate(_card_row(i, s, None))
+        for i, s in (("b", "PENDING"), ("a", "POSTED"), ("c", "PENDING"))
+    ]
+    assert installment_dates(rows, is_card=True) == {
+        "b": date(2026, 10, 12),
+        "c": date(2026, 11, 12),
+    }
+    assert installment_dates(rows, is_card=False) == {}
+    posted_pair = [PluggyTransaction.model_validate(_card_row(i, "POSTED", None)) for i in "xy"]
+    assert installment_dates(posted_pair, is_card=True) == {}  # could be two real purchases
+
+
+def test_add_months_clamps_day() -> None:
+    from app.modules.finance.sync import add_months
+
+    assert add_months(date(2026, 1, 31), 1) == date(2026, 2, 28)
+    assert add_months(date(2026, 11, 15), 3) == date(2027, 2, 15)
