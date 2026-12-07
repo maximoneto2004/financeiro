@@ -221,3 +221,19 @@ class PluggyItemState(Base):
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(Text)
+
+
+class RecurringIncome(Base):
+    """Expected income that repeats every month (e.g. a fixed salary paid in USD)."""
+
+    __tablename__ = "recurring_incomes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    currency: Mapped[str] = mapped_column(String(3), default="BRL")  # BRL | USD
+    amount_cents: Mapped[int] = mapped_column(BigInteger)  # in `currency`
+    day_of_month: Mapped[int] = mapped_column(Integer)
+    owner_type: Mapped[OwnerType] = mapped_column(_enum(OwnerType, "recurring_owner_type"))
+    # Optional text that the incoming transaction description should contain.
+    match_text: Mapped[str | None] = mapped_column(String(100))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
