@@ -325,6 +325,9 @@ function FundsCard({ data }: { data: GoalsOverview }) {
                 <Button variant="ghost" onClick={() => setMoving(null)}>
                   Cancelar
                 </Button>
+                {move.error && (
+                  <span className="self-center text-xs text-rose-600">{move.error.message}</span>
+                )}
               </form>
             ) : (
               <div className="mt-1 flex gap-3 text-xs">

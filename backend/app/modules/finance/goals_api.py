@@ -239,6 +239,10 @@ def add_movement(fund_id: int, body: MovementIn, session: SessionDep) -> FundSta
         raise HTTPException(404, "Reserva não encontrada")
     if body.amount_cents == 0:
         raise HTTPException(422, "O valor não pode ser zero")
+    if body.amount_cents < 0:
+        balance = next(f.balance_cents for f in fund_statuses(session) if f.id == fund_id)
+        if balance + body.amount_cents < 0:
+            raise HTTPException(422, "A retirada é maior que o saldo da reserva")
     session.add(
         FundMovement(
             fund_id=fund_id,

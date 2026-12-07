@@ -307,3 +307,14 @@ class NetWorthSnapshot(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     date: Mapped[date] = mapped_column(Date, unique=True)
     value_cents: Mapped[int] = mapped_column(BigInteger)
+
+
+class RecurringCharge(Base):
+    """User choices about a detected recurring charge (detection itself is computed on the fly)."""
+
+    __tablename__ = "recurring_charges"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(120), unique=True)
+    name: Mapped[str | None] = mapped_column(String(100))
+    ignored: Mapped[bool] = mapped_column(Boolean, default=False)

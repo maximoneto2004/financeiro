@@ -119,3 +119,7 @@ def test_funds_and_movements(client: TestClient, paths: dict[str, int]) -> None:
     assert status["share"] == 25
     movements = client.get(f"/api/finance/funds/{fund['id']}/movements").json()
     assert [m["amount_cents"] for m in movements] == [-50_000, 300_000]
+    too_much = client.post(
+        f"/api/finance/funds/{fund['id']}/movements", json={"amount_cents": -300_000}
+    )
+    assert too_much.status_code == 422

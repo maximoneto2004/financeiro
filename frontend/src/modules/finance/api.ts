@@ -289,6 +289,61 @@ export interface SyncResult {
   message: string;
 }
 
+export interface ImportRow {
+  date: string;
+  amount_cents: number;
+  description: string;
+  external_id: string;
+  status: "new" | "duplicate" | "possible_duplicate";
+}
+
+export type ColumnMapping = Record<
+  "date" | "description" | "amount" | "debit" | "credit",
+  string | null
+>;
+
+export interface ImportPreview {
+  format: "ofx" | "csv";
+  columns: string[];
+  mapping: Partial<ColumnMapping>;
+  rows: ImportRow[];
+  new: number;
+  duplicates: number;
+  possible_duplicates: number;
+}
+
+export interface ImportRequest {
+  account_id: number;
+  filename: string;
+  content_base64: string;
+  mapping?: Partial<ColumnMapping> | null;
+  invert_signs?: boolean;
+}
+
+export interface RecurringCharge {
+  key: string;
+  name: string;
+  category: string | null;
+  cadence: "weekly" | "monthly" | "yearly";
+  cadence_label: string;
+  average_cents: number;
+  monthly_cents: number;
+  last_date: string;
+  next_date: string;
+  occurrences: number;
+  active: boolean;
+  is_ai: boolean;
+  ignored: boolean;
+}
+
+export interface RecurringOverview {
+  charges: RecurringCharge[];
+  monthly_cents: number;
+  annual_cents: number;
+  ai_monthly_cents: number;
+  ai_annual_cents: number;
+}
+
 export const api = {
   info: () => get<FinanceInfo>("/api/finance/info"),
   accounts: (owner: Owner = "all") => get<Account[]>("/api/finance/accounts", { owner }),
@@ -359,4 +414,17 @@ export const api = {
   deleteAsset: (id: number) => request<void>("DELETE", `/api/finance/assets/${id}`),
   syncStatus: () => get<SyncStatus>("/api/finance/sync/status"),
   syncNow: () => request<SyncResult>("POST", "/api/finance/sync"),
+  createAccount: (body: {
+    name: string;
+    institution: string;
+    type: Account["type"];
+    owner_type: Account["owner_type"];
+  }) => request<Account>("POST", "/api/finance/accounts", { body }),
+  importPreview: (body: ImportRequest) =>
+    request<ImportPreview>("POST", "/api/finance/import/preview", { body }),
+  importCommit: (body: ImportRequest & { include_possible_duplicates: boolean }) =>
+    request<{ created: number; skipped: number }>("POST", "/api/finance/import/commit", { body }),
+  recurring: (owner: Owner) => get<RecurringOverview>("/api/finance/recurring", { owner }),
+  updateRecurring: (key: string, body: { name?: string; ignored?: boolean }) =>
+    request<void>("PATCH", `/api/finance/recurring/${encodeURIComponent(key)}`, { body }),
 };

@@ -82,8 +82,9 @@ Contas do Máximo no módulo Finanças: Banco Inter PF, Banco Inter PJ (MEI) e P
 - `rules`: id, pattern, is_regex, field, category_id, priority, active
 - `budgets`: id, category_id, month (AAAA-MM), limit_cents
 - `sync_runs`: id, started_at, finished_at, status, items_synced, new_transactions, error
-- Planejadas: metas de patrimônio, metas mensais e reservas, cobranças recorrentes, envios de
-  relatório (ver fases).
+- Também: `recurring_incomes`, `monthly_goals`, `funds`, `fund_movements`, `manual_assets`,
+  `net_worth_goals`, `net_worth_snapshots`, `recurring_charges`, `pluggy_items`. Planejado: envios de
+  relatório (Fase 7).
 
 ## Regras de negócio obrigatórias
 
@@ -262,14 +263,32 @@ em `pluggy_items.last_error` e aparece na tela.
   metas gamificadas 20k/30k/40k semeadas uma vez, com data de conquista.
 - Frontend: páginas Orçamentos, Metas e Regras.
 
-**Próximo passo:** correções do teste com dados reais, depois Fase 6.
+**Correções do teste real ✅** horários com fuso (`app.db.UTCDateTime` em todas as colunas de
+data/hora), checagens sem novidade fora do histórico, transferências avulsas (marcadas pelo banco
+sem par) no painel de conferência, desfazer tira a categoria "Transferência interna", instituição
+definida por item (`item_institution`), nomes editados travados (`labels_locked`), reserva não
+aceita retirada maior que o saldo.
+
+**Fase 6 ✅** Importação e assinaturas (`importer.py`, `recurring.py`, `import_api.py`).
+- OFX (1.x e 2.x, parser próprio) e CSV (acha o cabeçalho, `;` ou `,`, valor BR ou US, coluna
+  única ou débito/crédito, mapeamento editável). `external_id` determinístico (`ofx-<conta>-<FITID>`
+  ou `csv-<hash>` com contador para linhas idênticas); "talvez repetida" quando a conta já tem o
+  mesmo valor em ±2 dias com descrição parecida (ex.: veio pela Pluggy). Opção de inverter sinais.
+- Contas manuais (`POST /accounts`), lançamento manual e exclusão de não sincronizadas.
+- Assinaturas: agrupa saídas por estabelecimento normalizado, cadência semanal/mensal/anual
+  (≥ 75% dos intervalos), valores ±30% (±10% no semanal); IA pela categoria ou pelos padrões das
+  regras padrão; totais mês/ano e só IA; renomear/ignorar em `recurring_charges`.
+- Frontend: páginas Assinaturas e Importar.
+
+**Próximo passo:** Fase 7 — relatórios em PDF e WhatsApp.
 
 ## Pendências do Máximo
 
 Coisas que só ele pode fazer; o sistema segue funcionando sem elas.
 
-- **Inter PJ** não apareceu no Meu Pluggy: tentar conectar de novo; se não der, usar a API do
-  Inter (Fase 8, precisa do certificado da conta PJ).
+- **Inter PJ** não apareceu no Meu Pluggy: tentar conectar de novo; enquanto isso dá para criar a
+  conta em Finanças › Importar e importar o OFX do Inter PJ; ou usar a API do Inter (Fase 8,
+  precisa do certificado da conta PJ).
 - **Renda em USD**: cadastrar valor e dia em Finanças › Painel (renda recorrente).
 - **UAZAPI** (relatórios no WhatsApp): preencher `UAZAPI_BASE_URL`, `UAZAPI_TOKEN`,
   `WHATSAPP_REPORT_NUMBER` no `.env`.

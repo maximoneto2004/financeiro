@@ -2,7 +2,9 @@ import type { FrontendModule } from "../types";
 import { BudgetsPage } from "./BudgetsPage";
 import { DashboardPage } from "./DashboardPage";
 import { GoalsPage } from "./GoalsPage";
+import { ImportPage } from "./ImportPage";
 import { RulesPage } from "./RulesPage";
+import { SubscriptionsPage } from "./SubscriptionsPage";
 import { SyncPage } from "./SyncPage";
 import { TransactionsPage } from "./TransactionsPage";
 
@@ -34,7 +36,14 @@ export const financeModule: FrontendModule = {
       ownerFilter: true,
       render: ({ owner }) => <GoalsPage owner={owner} />,
     },
+    {
+      route: "financas/assinaturas",
+      label: "Assinaturas",
+      ownerFilter: true,
+      render: ({ owner }) => <SubscriptionsPage owner={owner} />,
+    },
     { route: "financas/regras", label: "Regras", render: () => <RulesPage /> },
+    { route: "financas/importar", label: "Importar", render: () => <ImportPage /> },
     { route: "financas/sincronizacao", label: "Sincronização", render: () => <SyncPage /> },
   ],
 };
