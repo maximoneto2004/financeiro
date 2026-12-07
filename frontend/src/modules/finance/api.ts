@@ -357,6 +357,37 @@ export interface RecurringOverview {
   ai_annual_cents: number;
 }
 
+export interface AiStatus {
+  provider: "ollama" | "anthropic" | "openai" | null;
+  model: string | null;
+  local: boolean;
+  available: boolean;
+}
+
+export interface AiSuggestion {
+  transaction_id: number;
+  description: string;
+  amount_cents: number;
+  category_id: number;
+  category_path: string;
+  confidence: number;
+}
+
+export interface AiSuggestions {
+  provider: string;
+  model: string;
+  local: boolean;
+  suggestions: AiSuggestion[];
+  skipped: number;
+}
+
+export interface InterStatus {
+  configured: boolean;
+  last_at: string | null;
+  last_new: number | null;
+  last_error: string | null;
+}
+
 export const api = {
   info: () => get<FinanceInfo>("/api/finance/info"),
   accounts: (owner: Owner = "all") => get<Account[]>("/api/finance/accounts", { owner }),
@@ -440,4 +471,11 @@ export const api = {
   recurring: (owner: Owner) => get<RecurringOverview>("/api/finance/recurring", { owner }),
   updateRecurring: (key: string, body: { name?: string; ignored?: boolean }) =>
     request<void>("PATCH", `/api/finance/recurring/${encodeURIComponent(key)}`, { body }),
+  aiStatus: () => get<AiStatus>("/api/ai/status"),
+  aiSuggest: (limit = 80) =>
+    request<AiSuggestions>("POST", "/api/finance/ai/suggest-categories", { body: { limit } }),
+  aiAccept: (items: { transaction_id: number; category_id: number }[]) =>
+    request<{ updated: number }>("POST", "/api/finance/ai/accept", { body: { items } }),
+  interStatus: () => get<InterStatus>("/api/finance/sync/inter"),
+  interSync: () => request<InterStatus>("POST", "/api/finance/sync/inter"),
 };

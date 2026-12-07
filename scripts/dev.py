@@ -74,7 +74,7 @@ def setup_backend() -> None:
     if needs_refresh(stamp, BACKEND / "pyproject.toml"):
         log("Instalando dependências do backend…")
         run([str(VENV_PY), "-m", "pip", "install", "--upgrade", "pip", "-q"], BACKEND)
-        run([str(VENV_PY), "-m", "pip", "install", "-e", ".[dev]", "-q"], BACKEND)
+        run([str(VENV_PY), "-m", "pip", "install", "-e", ".[dev,mcp]", "-q"], BACKEND)
         stamp.write_text(digest(BACKEND / "pyproject.toml"))
 
 

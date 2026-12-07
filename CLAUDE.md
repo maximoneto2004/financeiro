@@ -300,7 +300,25 @@ Assinaturas aceitam "3 dos últimos 4 meses" e faixas de preço; IA sempre lista
 - API `/api/reports` (histórico, `POST /{kind}`, `/preview/{kind}`, `/{id}/pdf`); página Hub ›
   Relatórios (módulo de frontend `hub`, sempre ligado).
 
-**Próximo passo:** Fase 8 — Inter PJ (preparar), MCP local, Ollama.
+**Correções de fatura ✅** pagamento de fatura na conta corrente detectado pela descrição
+(`categorize.is_bill_payment`), mesmo quando o banco manda como "Transfers"; nunca entra em par de
+transferência; correções únicas no seed (`rules.apply_category_fixes`, chaves
+`finance_bill_payment_fix_v1/v2` em `app_meta`). Assinaturas: faixas de preço que se sucedem no
+tempo viram uma cobrança (troca de plano). Relatório mensal recortado pelo mês do relatório.
+
+**Fase 8 ✅** Integrações opcionais.
+- `app/ai.py`: `complete_json()` com Ollama local (padrão, `/api/chat` com `format`), Claude
+  (SDK `anthropic`, saída em JSON schema) ou OpenAI (httpx), escolhido por `AI_PROVIDER`.
+  `GET /api/ai/status`. Finanças: `POST /api/finance/ai/suggest-categories` e `/accept`
+  (aceitar vira `category_source=user`); UI em Transações com "Só A categorizar".
+- `finance/inter.py`: API Banking do Inter PJ (mTLS + OAuth `extrato.read`,
+  `/banking/v2/extrato/completo` paginado em janelas de 89 dias), conta `inter-pj`;
+  `GET/POST /api/finance/sync/inter`, roda junto da sync diária. Nomes de campos e o header
+  `x-conta-corrente` vieram da doc pública: confirmar com a conta real.
+- `app/mcp_server.py`: servidor MCP local somente leitura (`python -m app.mcp_server`, extra
+  `mcp`), ferramentas de resumo, transações, orçamentos, assinaturas e patrimônio.
+
+**Próximo passo:** módulo Treino (`training`).
 
 ## Pendências do Máximo
 
@@ -313,5 +331,8 @@ Coisas que só ele pode fazer; o sistema segue funcionando sem elas.
 - **UAZAPI** (relatórios no WhatsApp): preencher `UAZAPI_BASE_URL`, `UAZAPI_TOKEN`,
   `WHATSAPP_REPORT_NUMBER` no `.env`.
 - **Google Agenda**: criar credenciais OAuth (instruções no README quando o módulo existir).
-- **Chave de IA (opcional)**: Claude/OpenAI no `.env`; sem ela, usa Ollama local.
+- **IA**: instalar o Ollama e rodar `ollama pull qwen2.5:7b` (grátis), ou pôr a chave do
+  Claude/OpenAI no `.env`.
+- **Inter PJ pela API** (se não voltar no Meu Pluggy): criar a integração no app Inter Empresas
+  com "Consultar extrato", baixar o certificado e preencher `INTER_*`.
 - **Orçamentos e metas**: definir os limites reais (iFood, gasto do mês, quanto guardar).

@@ -56,6 +56,32 @@ class Settings(BaseSettings):
     def module_keys(self) -> set[str]:
         return {key.strip().lower() for key in self.modules.split(",") if key.strip()}
 
+    # AI (phase 8 and nutrition): local Ollama by default; a Claude or OpenAI key is optional.
+    ai_provider: str = "auto"  # auto | ollama | anthropic | openai | off
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "qwen2.5:7b"
+    anthropic_api_key: SecretStr = SecretStr("")
+    anthropic_model: str = "claude-opus-5-5"
+    openai_api_key: SecretStr = SecretStr("")
+    openai_model: str = ""
+
+    # Banco Inter PJ API (optional, phase 8): mTLS certificate from the Inter PJ app.
+    inter_client_id: str = ""
+    inter_client_secret: SecretStr = SecretStr("")
+    inter_cert_path: str = ""
+    inter_key_path: str = ""
+    inter_account_number: str = ""  # conta corrente, digits only
+    inter_base_url: str = "https://cdpj.partners.bancointer.com.br"
+
+    @property
+    def inter_configured(self) -> bool:
+        return bool(
+            self.inter_client_id
+            and self.inter_client_secret.get_secret_value()
+            and self.inter_cert_path
+            and self.inter_key_path
+        )
+
     @property
     def reports_auto_kinds(self) -> set[str]:
         return {k.strip().lower() for k in self.reports_auto.split(",") if k.strip()}

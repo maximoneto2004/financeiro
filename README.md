@@ -25,6 +25,8 @@ ficam num banco SQLite na sua máquina e o servidor escuta apenas em `127.0.0.1`
 - Detecção de assinaturas e cobranças recorrentes, com destaque para ferramentas de IA.
 - Renda recorrente em dólar convertida pela cotação PTAX do Banco Central.
 - Importação de OFX/CSV e relatórios em PDF (diário, semanal e mensal) enviados pelo WhatsApp.
+- Sugestão de categorias por IA para o que sobrou em "A categorizar" (você aceita uma a uma).
+- Leitura direta do extrato do Inter PJ pela API do banco, se ele não aparecer no Meu Pluggy.
 
 ## Próximos módulos
 
@@ -71,6 +73,41 @@ em segundo plano (se ainda não estiver rodando) e abre o app numa janela própr
 ## Configuração
 
 Copie `.env.example` para `.env` e preencha. O `.env` nunca é versionado.
+
+### IA (opcional)
+
+Sem configurar nada, o sistema tenta o **Ollama**, que roda no seu computador e é grátis:
+instale em https://ollama.com, rode `ollama pull qwen2.5:7b` e deixe-o aberto. Em
+Finanças › Transações, marque "Só A categorizar" e use **Sugerir categorias**. Se preferir uma IA
+paga, ponha `ANTHROPIC_API_KEY` (Claude) ou `OPENAI_API_KEY` + `OPENAI_MODEL` no `.env`.
+
+### Inter PJ pela API do banco (opcional)
+
+No app Inter Empresas, crie uma integração com a permissão "Consultar extrato" e baixe o
+certificado. Preencha `INTER_CLIENT_ID`, `INTER_CLIENT_SECRET`, `INTER_CERT_PATH`,
+`INTER_KEY_PATH` e `INTER_ACCOUNT_NUMBER`. A conta "Inter · Conta PJ" aparece em Finanças e o
+extrato é lido junto com a sincronização diária (ou pelo botão em Sincronização).
+
+### Servidor MCP (assistente de IA lendo seus dados)
+
+`backend/app/mcp_server.py` é um servidor MCP **local e somente leitura**: um assistente como o
+Claude Desktop ou o Claude Code pode consultar resumo do mês, transações, orçamentos, assinaturas
+e patrimônio, sem conseguir alterar nada. Nada fica exposto na rede. Para o Claude Desktop,
+adicione em `claude_desktop_config.json` (ajuste o caminho; no macOS/Linux use
+`backend/.venv/bin/python`):
+
+```json
+{
+  "mcpServers": {
+    "meu-hub": {
+      "command": "C:\\caminho\\do\\projeto\\backend\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "app.mcp_server"]
+    }
+  }
+}
+```
+
+No Claude Code: `claude mcp add meu-hub -- <python do venv> -m app.mcp_server`.
 
 ## Estrutura
 

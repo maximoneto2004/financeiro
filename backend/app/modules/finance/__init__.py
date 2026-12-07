@@ -8,6 +8,7 @@ def _import_models() -> None:
 
 
 def _build() -> Module:
+    from app.modules.finance.ai_api import router as ai_router
     from app.modules.finance.api import router
     from app.modules.finance.dashboard_api import router as dashboard_router
     from app.modules.finance.goals_api import router as goals_router
@@ -24,6 +25,7 @@ def _build() -> Module:
         name="Finanças",
         routers=[
             router,
+            ai_router,
             dashboard_router,
             goals_router,
             import_router,

@@ -28,6 +28,8 @@ CATCH_UP_DELAY = timedelta(seconds=60)
 
 def sync_job() -> None:
     settings = get_settings()
+    if settings.inter_configured:
+        _inter_job(settings)
     if not settings.pluggy_configured:
         return
     client = make_client(settings)
@@ -40,6 +42,16 @@ def sync_job() -> None:
         log.exception("Scheduled sync failed")
     finally:
         client.close()
+
+
+def _inter_job(settings: Settings) -> None:
+    from app.modules.finance.inter import run_inter_sync
+
+    try:
+        with SessionLocal() as session:
+            run_inter_sync(session, settings)
+    except Exception:  # the error is stored for the status screen
+        log.warning("Scheduled Inter PJ sync failed")
 
 
 def register_jobs(scheduler: Any, settings: Settings) -> None:

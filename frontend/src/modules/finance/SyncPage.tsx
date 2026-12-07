@@ -89,6 +89,8 @@ export function SyncPage() {
         </p>
       </Card>
 
+      <InterCard />
+
       {!!data?.items.length && (
         <Card title="Conexões">
           <ul className="divide-y divide-slate-100 text-sm">
@@ -201,5 +203,40 @@ export function SyncPage() {
         )}
       </Card>
     </div>
+  );
+}
+
+/** Inter PJ through the bank's own API: only shown once INTER_* is filled in the .env. */
+function InterCard() {
+  const queryClient = useQueryClient();
+  const status = useQuery({ queryKey: ["inter-status"], queryFn: api.interStatus });
+  const sync = useMutation({
+    mutationFn: api.interSync,
+    onSettled: () => queryClient.invalidateQueries(),
+  });
+  const data = status.data;
+  if (!data?.configured) return null;
+  return (
+    <Card
+      title="Inter PJ (API do banco)"
+      action={
+        <Button disabled={sync.isPending} onClick={() => sync.mutate()}>
+          {sync.isPending ? "Lendo extrato…" : "Ler extrato agora"}
+        </Button>
+      }
+    >
+      <p className="text-sm text-slate-600">
+        Última leitura: {data.last_at ? formatDateTime(data.last_at) : "nunca"}
+        {data.last_new !== null && ` · ${data.last_new} novas`}
+      </p>
+      {(sync.error || data.last_error) && (
+        <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
+          {sync.error?.message ?? data.last_error}
+        </p>
+      )}
+      <p className="mt-3 text-xs text-slate-500">
+        Lido junto com a sincronização diária. Usa o certificado da conta PJ (INTER_* no .env).
+      </p>
+    </Card>
   );
 }

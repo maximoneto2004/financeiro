@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from app.api.deps import SessionDep
 from app.config import get_settings
+from app.modules.finance import inter
 from app.modules.finance.models import PluggyItemState, SyncRun, SyncStatus
 from app.modules.finance.scheduler import next_run_at
 from app.modules.finance.sync import SyncBusyError, last_success, make_client, run_sync
@@ -130,3 +131,33 @@ def sync_now(session: SessionDep) -> SyncResultOut:
     finally:
         client.close()
     return SyncResultOut(run_id=result.run_id, status=result.status, message=result.message)
+
+
+class InterStatusOut(BaseModel):
+    configured: bool
+    last_at: str | None = None
+    last_new: int | None = None
+    last_error: str | None = None
+
+
+@router.get("/inter", response_model=InterStatusOut)
+def inter_status(session: SessionDep) -> InterStatusOut:
+    last = inter.last_run(session) or {}
+    return InterStatusOut(
+        configured=get_settings().inter_configured,
+        last_at=last.get("at"),
+        last_new=last.get("new"),
+        last_error=last.get("error"),
+    )
+
+
+@router.post("/inter", response_model=InterStatusOut)
+def inter_sync(session: SessionDep) -> InterStatusOut:
+    settings = get_settings()
+    if not settings.inter_configured:
+        raise HTTPException(400, "API do Inter não configurada: preencha INTER_* no .env")
+    try:
+        inter.run_inter_sync(session, settings)
+    except inter.InterError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    return inter_status(session)

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Badge, Button, Card, Empty } from "../../components/ui";
 import { lastDays, monthRange } from "../../lib/dates";
 import { formatBRL, formatDate } from "../../lib/format";
+import { AiSuggestions } from "./AiSuggestions";
 import { CategoryDot, CategorySelect } from "./CategorySelect";
 import {
   api,
@@ -352,6 +353,8 @@ export function TransactionsPage({ owner }: { owner: Owner }) {
           </label>
         </div>
       </Card>
+
+      {uncategorized && <AiSuggestions />}
 
       {suggestion && (
         <RuleSuggestionBar
