@@ -90,3 +90,14 @@ def test_reports(client: TestClient, session: Session) -> None:
     # monthly looks 90 days ahead from the last day covered (30/11)
     table = report_sections(session, monthly)[0].blocks[0]
     assert isinstance(table, Table) and [r[0] for r in table.rows] == ["CNH", "Passaporte"]
+
+
+def test_attachment_only_pdf_or_images(client: TestClient) -> None:
+    doc = client.post("/api/documents", json={"name": "Contrato"}).json()
+    body = {"file_name": "virus.exe", "content_base64": base64.b64encode(b"MZ").decode()}
+    assert client.put(f"/api/documents/{doc['id']}/file", json=body).status_code == 415
+    body["file_name"] = "foto.JPG"
+    assert client.put(f"/api/documents/{doc['id']}/file", json=body).status_code == 200
+    got = client.get(f"/api/documents/{doc['id']}/file")
+    assert got.headers["content-type"] == "image/jpeg"
+    assert got.headers["x-content-type-options"] == "nosniff"

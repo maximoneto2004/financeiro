@@ -24,6 +24,14 @@ router = APIRouter(prefix="/api/documents", tags=["documents"])
 
 KINDS = ["Documento", "Garantia", "Seguro", "Contrato", "Veículo", "Imóvel", "Saúde", "Outro"]
 MAX_FILE_BYTES = 15 * 1024 * 1024
+ALLOWED_TYPES = {
+    ".pdf": "application/pdf",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".heic": "image/heic",
+}
 
 
 class DocumentIn(BaseModel):
@@ -152,6 +160,8 @@ def upload_file(doc_id: int, body: FileIn, session: SessionDep) -> DocumentOut:
     if len(content) > MAX_FILE_BYTES:
         raise HTTPException(413, "Arquivo grande demais (máximo 15 MB)")
     safe = re.sub(r"[^\w.\- ]", "_", Path(body.file_name).name).strip() or "arquivo"
+    if Path(safe).suffix.lower() not in ALLOWED_TYPES:
+        raise HTTPException(415, "Envie um PDF ou uma imagem (PNG, JPG, WEBP, HEIC)")
     _remove_file(doc)
     stored = f"{doc.id}-{safe}"
     (_folder() / stored).write_bytes(content)
@@ -166,8 +176,13 @@ def download_file(doc_id: int, session: SessionDep) -> FileResponse:
     path = _folder() / doc.file_name if doc.file_name else None
     if path is None or not path.is_file():
         raise HTTPException(404, "Nenhum arquivo anexado")
+    media = ALLOWED_TYPES.get(path.suffix.lower())
     return FileResponse(
-        path, filename=_display_name(doc.file_name), content_disposition_type="inline"
+        path,
+        filename=_display_name(doc.file_name),
+        media_type=media or "application/octet-stream",
+        content_disposition_type="inline" if media else "attachment",
+        headers={"X-Content-Type-Options": "nosniff"},
     )
 
 

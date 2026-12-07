@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { DemoNote } from "../../components/DemoNote";
 import { Empty } from "../../components/ui";
 import { toISODate } from "../../lib/dates";
 import { HabitsToday } from "./HabitsToday";
@@ -17,7 +18,12 @@ export function HabitsTodayCard() {
         para acompanhar aqui.
       </Empty>
     );
-  return <HabitsToday habits={habits.data} compact />;
+  return (
+    <>
+      {habits.data.some((h) => h.demo) && <DemoNote />}
+      <HabitsToday habits={habits.data} compact />
+    </>
+  );
 }
 
 export function TasksTodayCard() {

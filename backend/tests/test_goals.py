@@ -93,3 +93,11 @@ def test_report_lists_active_goals(client: TestClient, session: Session) -> None
     assert any(isinstance(b, Progress) for b in sections[0].blocks)
     daily = ReportContext(ReportKind.DAILY, TODAY, TODAY + timedelta(days=1), TODAY)
     assert report_sections(session, daily) == []
+
+
+def test_area_reuses_existing_spelling(client: TestClient) -> None:
+    a = client.post("/api/goals", json={"title": "Correr", "area": "saude"}).json()
+    b = client.post("/api/goals", json={"title": "Ler", "area": "  estudos "}).json()
+    c = client.post("/api/goals", json={"title": "Livro 2", "area": "ESTUDOS"}).json()
+    assert a["area"] == "Saúde"
+    assert b["area"] == "Estudos" and c["area"] == "Estudos"

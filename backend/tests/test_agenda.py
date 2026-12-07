@@ -161,3 +161,11 @@ def test_report_shows_what_comes_next(session: Session) -> None:
     assert section.title == "Agenda de amanhã"
     table = section.blocks[0]
     assert isinstance(table, Table) and table.rows[0][1:] == ["09:00", "Dentista"]
+
+
+def test_report_is_silent_until_google_is_connected(session: Session) -> None:
+    from app.modules.agenda.report import report_sections
+    from app.reports.blocks import ReportContext, ReportKind
+
+    ctx = ReportContext(ReportKind.DAILY, TODAY, TODAY + timedelta(days=1), TODAY)
+    assert report_sections(session, ctx) == []

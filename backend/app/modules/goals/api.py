@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 from datetime import date
 
 from fastapi import APIRouter, HTTPException, Response
@@ -105,6 +106,21 @@ def _get(session: SessionDep, goal_id: int) -> Goal:
     return goal
 
 
+def _plain(text: str) -> str:
+    return "".join(
+        c
+        for c in unicodedata.normalize("NFKD", text.strip().lower())
+        if not unicodedata.combining(c)
+    )
+
+
+def _area(session: SessionDep, area: str) -> str:
+    """Reuse an existing or standard area when only case/accents differ ("saude" -> "Saúde")."""
+    known = AREAS + list(session.scalars(select(Goal.area).distinct()))
+    match = next((a for a in known if _plain(a) == _plain(area)), None)
+    return match or area.strip()[:1].upper() + area.strip()[1:]
+
+
 def _validate(body: GoalIn) -> None:
     if body.kind == GoalKind.NUMBER and (body.start_value is None or body.target_value is None):
         raise HTTPException(422, "Informe o valor inicial e o valor alvo")
@@ -135,7 +151,8 @@ def create_goal(body: GoalIn, session: SessionDep) -> GoalOut:
     last = session.scalar(select(func.max(Goal.position))) or 0
     data = body.model_dump(exclude={"milestones"})
     goal = Goal(
-        **data | {"title": body.title.strip(), "kind": body.kind.value},
+        **data
+        | {"title": body.title.strip(), "kind": body.kind.value, "area": _area(session, body.area)},
         current_value=body.start_value,
         created_on=clock.today(),
         position=last + 1,
@@ -157,6 +174,7 @@ def update_goal(goal_id: int, body: GoalIn, session: SessionDep) -> GoalOut:
         setattr(goal, key, value)
     goal.kind = body.kind.value
     goal.title = goal.title.strip()
+    goal.area = _area(session, body.area)
     if goal.kind == GoalKind.NUMBER and goal.current_value is None:
         goal.current_value = goal.start_value
     session.commit()

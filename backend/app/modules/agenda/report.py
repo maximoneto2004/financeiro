@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.modules.agenda import google
 from app.modules.agenda.models import Event
 from app.modules.agenda.sync import events_between
 from app.reports.blocks import Note, ReportContext, ReportKind, Section, Table
@@ -23,8 +24,8 @@ def _when(e: Event, tz: ZoneInfo) -> str:
 
 
 def report_sections(session: Session, ctx: ReportContext) -> list[Section]:
-    if ctx.kind is ReportKind.MONTHLY:
-        return []
+    if ctx.kind is ReportKind.MONTHLY or not google.connected(session):
+        return []  # nothing to say before Google is connected
     tz = ZoneInfo(get_settings().timezone)
     first = ctx.end  # the day after the period: what comes next
     last = first + timedelta(days=0 if ctx.kind is ReportKind.DAILY else 6)

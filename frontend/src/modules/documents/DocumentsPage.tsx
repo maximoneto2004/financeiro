@@ -260,7 +260,7 @@ function DocumentForm({ doc, onClose }: { doc: Doc | null; onClose: () => void }
           <span className="text-slate-600">Anexo (PDF ou foto)</span>
           <input
             type="file"
-            accept="application/pdf,image/*"
+            accept=".pdf,.png,.jpg,.jpeg,.webp,.heic"
             className="mt-1 block w-full text-sm"
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           />
