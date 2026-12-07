@@ -97,6 +97,85 @@ export interface Rule {
 
 export type RuleInput = Omit<Rule, "id">;
 
+export interface MonthTotals {
+  month: string;
+  income_cents: number;
+  expense_cents: number;
+}
+
+export interface CategoryTotal {
+  category_id: number;
+  name: string;
+  color: string;
+  amount_cents: number;
+  previous_cents: number;
+}
+
+export interface ExpectedIncome {
+  id: number;
+  name: string;
+  currency: "BRL" | "USD";
+  amount_cents: number;
+  day_of_month: number;
+  owner_type: "PF" | "PJ";
+  expected_date: string;
+  expected_brl_cents: number | null;
+  received: {
+    transaction_id: number;
+    date: string;
+    amount_cents: number;
+    effective_rate: string | null;
+  } | null;
+}
+
+export interface Forecast {
+  is_current_month: boolean;
+  days_elapsed: number;
+  days_in_month: number;
+  income_so_far_cents: number;
+  expense_so_far_cents: number;
+  projected_income_cents: number;
+  projected_expense_cents: number;
+  pending_income_cents: number;
+  daily_expense_rate_cents: number;
+  projected_balance_cents: number;
+  points: { date: string; actual_cents: number | null; projected_cents: number | null }[];
+}
+
+export interface Dashboard {
+  month: string;
+  owner: Owner;
+  current: MonthTotals;
+  previous: MonthTotals;
+  by_category: CategoryTotal[];
+  evolution: MonthTotals[];
+  by_owner: { owner: "PF" | "PJ"; income_cents: number; expense_cents: number }[];
+  top_expenses: Transaction[];
+  delivery: {
+    spent_cents: number;
+    orders: number;
+    previous_cents: number;
+    limit_cents: number | null;
+    category_id: number | null;
+  };
+  forecast: Forecast;
+  incomes: ExpectedIncome[];
+  fx: { rate: string; quoted_on: string; stale: boolean } | null;
+}
+
+export interface RecurringIncome {
+  id: number;
+  name: string;
+  currency: "BRL" | "USD";
+  amount_cents: number;
+  day_of_month: number;
+  owner_type: "PF" | "PJ";
+  match_text: string | null;
+  active: boolean;
+}
+
+export type RecurringIncomeInput = Omit<RecurringIncome, "id">;
+
 export interface MonthSummary {
   month: string;
   owner: Owner;
@@ -180,6 +259,15 @@ export const api = {
     request<{ matches: number }>("POST", "/api/finance/rules/preview", { body }),
   recategorize: () => request<{ changed: number }>("POST", "/api/finance/rules/recategorize"),
   monthSummary: (owner: Owner) => get<MonthSummary>("/api/finance/summary/month", { owner }),
+  dashboard: (owner: Owner, month?: string) =>
+    get<Dashboard>("/api/finance/dashboard", { owner, month }),
+  recurringIncomes: () => get<RecurringIncome[]>("/api/finance/recurring-incomes"),
+  createRecurringIncome: (body: RecurringIncomeInput) =>
+    request<RecurringIncome>("POST", "/api/finance/recurring-incomes", { body }),
+  updateRecurringIncome: (id: number, body: RecurringIncomeInput) =>
+    request<RecurringIncome>("PUT", `/api/finance/recurring-incomes/${id}`, { body }),
+  deleteRecurringIncome: (id: number) =>
+    request<void>("DELETE", `/api/finance/recurring-incomes/${id}`),
   syncStatus: () => get<SyncStatus>("/api/finance/sync/status"),
   syncNow: () => request<SyncResult>("POST", "/api/finance/sync"),
 };

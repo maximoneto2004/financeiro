@@ -50,3 +50,47 @@ export function formatDateTime(iso: string | null | undefined): string {
   const value = new Date(iso);
   return Number.isNaN(value.getTime()) ? iso : dateTime.format(value);
 }
+
+const usd = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "USD" });
+
+/** Formats integer cents in the given currency. */
+export function formatMoney(cents: number, currency: "BRL" | "USD" = "BRL"): string {
+  return currency === "USD" ? usd.format(cents / 100) : formatBRL(cents);
+}
+
+const compact = new Intl.NumberFormat("pt-BR", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+/** Short axis labels: 123456 cents -> "1,2 mil". */
+export function formatCompactBRL(cents: number): string {
+  return compact.format(cents / 100);
+}
+
+/** Percentage change, e.g. +12% / -3%. Null when there is no base. */
+export function percentChange(current: number, previous: number): number | null {
+  if (!previous) return null;
+  return Math.round(((current - previous) / previous) * 100);
+}
+
+const shortMonths = [
+  "jan",
+  "fev",
+  "mar",
+  "abr",
+  "mai",
+  "jun",
+  "jul",
+  "ago",
+  "set",
+  "out",
+  "nov",
+  "dez",
+];
+
+/** "2026-12" -> "dez/26". */
+export function formatShortMonth(month: string): string {
+  const [year, mon] = month.split("-").map(Number);
+  return `${shortMonths[mon - 1]}/${String(year).slice(2)}`;
+}

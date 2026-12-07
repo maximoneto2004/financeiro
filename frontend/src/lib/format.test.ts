@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBRL, formatDate, formatMonth } from "./format";
+import { formatBRL, formatDate, formatMonth, formatShortMonth, percentChange } from "./format";
 
 const normalize = (s: string) => s.replace(/\s/g, " ");
 
@@ -28,5 +28,18 @@ describe("formatDate", () => {
 describe("formatMonth", () => {
   it("names the month in pt-BR", () => {
     expect(formatMonth("2026-03")).toBe("março de 2026");
+  });
+});
+
+describe("percentChange", () => {
+  it("rounds and handles a zero base", () => {
+    expect(percentChange(110, 100)).toBe(10);
+    expect(percentChange(50, 0)).toBeNull();
+  });
+});
+
+describe("formatShortMonth", () => {
+  it("abbreviates", () => {
+    expect(formatShortMonth("2026-12")).toBe("dez/26");
   });
 });

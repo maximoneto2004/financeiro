@@ -1,5 +1,5 @@
 import type { FrontendModule } from "../types";
-import { HomePage } from "./HomePage";
+import { DashboardPage } from "./DashboardPage";
 import { SyncPage } from "./SyncPage";
 import { TransactionsPage } from "./TransactionsPage";
 
@@ -9,9 +9,9 @@ export const financeModule: FrontendModule = {
   pages: [
     {
       route: "financas",
-      label: "Visão geral",
+      label: "Painel",
       ownerFilter: true,
-      render: ({ owner }) => <HomePage owner={owner} />,
+      render: ({ owner }) => <DashboardPage owner={owner} />,
     },
     {
       route: "financas/transacoes",
