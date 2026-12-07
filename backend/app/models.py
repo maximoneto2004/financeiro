@@ -61,6 +61,20 @@ class CategoryKind(enum.StrEnum):
     TRANSFER = "transfer"
 
 
+class TransactionStatus(enum.StrEnum):
+    PENDING = "pending"
+    POSTED = "posted"
+
+
+class CategorySource(enum.StrEnum):
+    """Which layer set a transaction's category (user edits are never overwritten by syncs)."""
+
+    USER = "user"
+    RULE = "rule"
+    PROVIDER = "provider"
+    DEFAULT = "default"
+
+
 class SyncStatus(enum.StrEnum):
     RUNNING = "running"
     SUCCESS = "success"
@@ -80,6 +94,12 @@ class Account(Base):
     owner_type: Mapped[OwnerType] = mapped_column(_enum(OwnerType, "owner_type"))
     source: Mapped[Source] = mapped_column(_enum(Source, "account_source"))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    number: Mapped[str | None] = mapped_column(String(50))
+    provider_item_id: Mapped[str | None] = mapped_column(String(100))
+    balance_cents: Mapped[int | None] = mapped_column(BigInteger)
+    balance_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # True once the user edits owner_type, so syncs stop guessing PF/PJ for this account.
+    owner_locked: Mapped[bool] = mapped_column(Boolean, default=False)
 
     transactions: Mapped[list[Transaction]] = relationship(back_populates="account")
 
@@ -114,6 +134,15 @@ class Transaction(Base):
     provider_category: Mapped[str | None] = mapped_column(String(100))
     source: Mapped[Source] = mapped_column(_enum(Source, "transaction_source"))
     is_internal_transfer: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[TransactionStatus] = mapped_column(
+        _enum(TransactionStatus, "transaction_status"), default=TransactionStatus.POSTED
+    )
+    category_source: Mapped[CategorySource] = mapped_column(
+        _enum(CategorySource, "category_source"), default=CategorySource.DEFAULT
+    )
+    provider_id: Mapped[str | None] = mapped_column(String(150))
+    provider_category_id: Mapped[str | None] = mapped_column(String(20))
+    operation_type: Mapped[str | None] = mapped_column(String(50))
     notes: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
@@ -160,3 +189,28 @@ class SyncRun(Base):
     items_synced: Mapped[int] = mapped_column(Integer, default=0)
     new_transactions: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str | None] = mapped_column(Text)
+
+
+class PluggyItemState(Base):
+    """Last known state of each configured Meu Pluggy item (used for expiry warnings)."""
+
+    __tablename__ = "pluggy_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[str] = mapped_column(String(100), unique=True)
+    connector_name: Mapped[str | None] = mapped_column(String(100))
+    status: Mapped[str | None] = mapped_column(String(40))
+    execution_status: Mapped[str | None] = mapped_column(String(40))
+    error_code: Mapped[str | None] = mapped_column(String(60))
+    consent_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AppMeta(Base):
+    """Small key/value store for app state and settings."""
+
+    __tablename__ = "app_meta"
+
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)

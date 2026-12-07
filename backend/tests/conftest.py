@@ -19,7 +19,7 @@ def engine(tmp_path: Path) -> Iterator[Engine]:
     engine = make_engine(f"sqlite:///{(tmp_path / 'test.db').as_posix()}")
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     cfg.attributes["configure_logger"] = False
-    with engine.begin() as connection:
+    with engine.connect() as connection:
         cfg.attributes["connection"] = connection
         command.upgrade(cfg, "head")
     yield engine
@@ -39,7 +39,7 @@ def session(session_factory: sessionmaker[Session]) -> Iterator[Session]:
 
 @pytest.fixture
 def client(session_factory: sessionmaker[Session]) -> Iterator[TestClient]:
-    app = create_app()
+    app = create_app(with_scheduler=False)
 
     def _session() -> Iterator[Session]:
         with session_factory() as s:
