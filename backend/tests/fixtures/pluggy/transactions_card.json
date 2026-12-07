@@ -1,0 +1,27 @@
+{
+  "results": [
+    {
+      "id": "tx-1001", "accountId": "acc-card-pf", "date": "2026-12-03T00:00:00.000Z",
+      "description": "IFD*IFOOD EXEMPLO", "amount": 58.9, "currencyCode": "BRL",
+      "category": "Food delivery", "type": "DEBIT", "status": "POSTED"
+    },
+    {
+      "id": "tx-1002", "accountId": "acc-card-pf", "date": "2026-12-04T00:00:00.000Z",
+      "description": "CLAUDE.AI SUBSCRIPTION", "amount": 110.25, "amountInAccountCurrency": 110.25,
+      "currencyCode": "USD", "category": "Digital services", "type": "DEBIT", "status": "POSTED"
+    },
+    {
+      "id": "tx-1003", "accountId": "acc-card-pf", "date": "2026-12-05T00:00:00.000Z",
+      "description": "Supermercado Exemplo", "amount": 210.0, "currencyCode": "BRL",
+      "category": "Groceries", "type": "DEBIT", "status": "POSTED",
+      "creditCardMetadata": { "installmentNumber": 1, "totalInstallments": 1 }
+    },
+    {
+      "id": "tx-1004", "accountId": "acc-card-pf", "date": "2026-12-03T00:00:00.000Z",
+      "description": "Pagamento recebido", "amount": -650.4, "currencyCode": "BRL",
+      "category": "Credit card payment", "type": "CREDIT", "status": "POSTED",
+      "operationType": "PAGAMENTO_FATURA"
+    }
+  ],
+  "next": null
+}

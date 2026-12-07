@@ -26,7 +26,13 @@ class Settings(BaseSettings):
     pluggy_client_id: str = ""
     pluggy_client_secret: SecretStr = SecretStr("")
     pluggy_item_ids: str = ""
+    pluggy_base_url: str = "https://api.pluggy.ai"
     sync_hour: int = 7
+    scheduler_enabled: bool = True
+    # First sync of an account reads this much history (Pluggy keeps up to 12 months).
+    sync_history_days: int = 365
+    # Later syncs re-read this window to pick up pending -> posted updates.
+    sync_window_days: int = 60
 
     # WhatsApp reports via UAZAPI (phase 7, disabled until configured)
     uazapi_base_url: str = ""

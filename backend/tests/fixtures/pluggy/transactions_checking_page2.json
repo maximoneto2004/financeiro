@@ -1,0 +1,16 @@
+{
+  "results": [
+    {
+      "id": "tx-0003", "accountId": "acc-checking-pf", "date": "2026-12-03T00:00:00.000Z",
+      "description": "Pagamento fatura", "descriptionRaw": "PAGAMENTO FATURA CARTAO",
+      "amount": -650.4, "currencyCode": "BRL", "category": "Credit card payment",
+      "type": "DEBIT", "status": "POSTED", "providerId": "prov-3"
+    },
+    {
+      "id": "tx-0004", "accountId": "acc-checking-pf", "date": "2026-12-05T00:00:00.000Z",
+      "description": "Compra Loja Desconhecida", "amount": -42.9, "currencyCode": "BRL",
+      "category": null, "type": "DEBIT", "status": "PENDING", "providerId": "prov-4"
+    }
+  ],
+  "next": null
+}

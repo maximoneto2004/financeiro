@@ -1,0 +1,17 @@
+{
+  "results": [
+    {
+      "id": "tx-0001", "accountId": "acc-checking-pf", "date": "2026-12-01T00:00:00.000Z",
+      "description": "Pix recebido Conta PJ", "descriptionRaw": "PIX RECEBIDO CONTA PJ",
+      "amount": 3000, "currencyCode": "BRL", "category": "Same person transfer - PIX",
+      "categoryId": "04000000", "type": "CREDIT", "status": "POSTED", "providerId": "prov-1"
+    },
+    {
+      "id": "tx-0002", "accountId": "acc-checking-pf", "date": "2026-12-02T00:00:00.000Z",
+      "description": "Aluguel Exemplo", "descriptionRaw": "PIX ENVIADO ALUGUEL EXEMPLO",
+      "amount": -1800, "currencyCode": "BRL", "category": "Rent",
+      "type": "DEBIT", "status": "POSTED", "providerId": "prov-2"
+    }
+  ],
+  "next": "?accountId=acc-checking-pf&after=cursor%2Fpage2"
+}

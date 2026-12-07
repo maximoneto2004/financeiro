@@ -1,0 +1,9 @@
+{
+  "id": "11111111-aaaa-4bbb-8ccc-000000000001",
+  "status": "UPDATED",
+  "executionStatus": "SUCCESS",
+  "error": null,
+  "consentExpiresAt": "2027-11-30T12:00:00.000Z",
+  "lastUpdatedAt": "2026-12-07T09:00:00.000Z",
+  "connector": { "id": 200, "name": "Banco Exemplo", "imageUrl": "https://example.com/logo.png" }
+}

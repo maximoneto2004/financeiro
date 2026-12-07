@@ -1,0 +1,42 @@
+{
+  "page": 1,
+  "total": 3,
+  "totalPages": 1,
+  "results": [
+    {
+      "id": "acc-checking-pf",
+      "itemId": "11111111-aaaa-4bbb-8ccc-000000000001",
+      "type": "BANK",
+      "subtype": "CHECKING_ACCOUNT",
+      "number": "0001/00000-1",
+      "name": "Conta Corrente",
+      "marketingName": "Conta Digital Exemplo",
+      "balance": 1520.35,
+      "currencyCode": "BRL",
+      "taxNumber": "000.000.000-00",
+      "owner": "Pessoa Ficticia"
+    },
+    {
+      "id": "acc-card-pf",
+      "itemId": "11111111-aaaa-4bbb-8ccc-000000000001",
+      "type": "CREDIT",
+      "subtype": "CREDIT_CARD",
+      "number": "xxxx0000",
+      "name": "Cartão Exemplo",
+      "balance": 830.1,
+      "currencyCode": "BRL",
+      "taxNumber": "000.000.000-00"
+    },
+    {
+      "id": "acc-checking-pj",
+      "itemId": "11111111-aaaa-4bbb-8ccc-000000000001",
+      "type": "BANK",
+      "subtype": "CHECKING_ACCOUNT",
+      "number": "0001/00000-2",
+      "name": "Conta PJ",
+      "balance": 9000,
+      "currencyCode": "BRL",
+      "taxNumber": "00.000.000/0001-00"
+    }
+  ]
+}

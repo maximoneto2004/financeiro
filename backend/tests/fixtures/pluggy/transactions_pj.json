@@ -1,0 +1,15 @@
+{
+  "results": [
+    {
+      "id": "tx-2001", "accountId": "acc-checking-pj", "date": "2026-12-01T00:00:00.000Z",
+      "description": "Pix recebido Cliente Exemplo", "amount": 12000, "currencyCode": "BRL",
+      "category": "Entrepreneurial activities", "type": "CREDIT", "status": "POSTED"
+    },
+    {
+      "id": "tx-2002", "accountId": "acc-checking-pj", "date": "2026-12-01T00:00:00.000Z",
+      "description": "Pix enviado Conta PF", "amount": -3000, "currencyCode": "BRL",
+      "category": "Same person transfer - PIX", "type": "DEBIT", "status": "POSTED"
+    }
+  ],
+  "next": null
+}
