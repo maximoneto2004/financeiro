@@ -1,0 +1,162 @@
+"""ORM models. Money is always stored as integer cents; negative amounts are outflows."""
+
+from __future__ import annotations
+
+import enum
+from datetime import UTC, date, datetime
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Date,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def _enum(cls: type[enum.Enum], name: str) -> Enum:
+    return Enum(
+        cls,
+        name=name,
+        native_enum=False,
+        create_constraint=True,
+        length=20,
+        values_callable=lambda members: [m.value for m in members],
+    )
+
+
+class AccountType(enum.StrEnum):
+    CHECKING = "checking"
+    CREDIT_CARD = "credit_card"
+    SAVINGS = "savings"
+
+
+class OwnerType(enum.StrEnum):
+    PF = "PF"
+    PJ = "PJ"
+
+
+class Source(enum.StrEnum):
+    PLUGGY = "pluggy"
+    INTER_API = "inter_api"
+    FILE = "file"
+    MANUAL = "manual"
+
+
+class CategoryKind(enum.StrEnum):
+    EXPENSE = "expense"
+    INCOME = "income"
+    TRANSFER = "transfer"
+
+
+class SyncStatus(enum.StrEnum):
+    RUNNING = "running"
+    SUCCESS = "success"
+    PARTIAL = "partial"
+    ERROR = "error"
+    SKIPPED = "skipped"
+
+
+class Account(Base):
+    __tablename__ = "accounts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    external_id: Mapped[str | None] = mapped_column(String(100), unique=True)
+    institution: Mapped[str] = mapped_column(String(100))
+    name: Mapped[str] = mapped_column(String(150))
+    type: Mapped[AccountType] = mapped_column(_enum(AccountType, "account_type"))
+    owner_type: Mapped[OwnerType] = mapped_column(_enum(OwnerType, "owner_type"))
+    source: Mapped[Source] = mapped_column(_enum(Source, "account_source"))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    transactions: Mapped[list[Transaction]] = relationship(back_populates="account")
+
+
+class Category(Base):
+    __tablename__ = "categories"
+    __table_args__ = (UniqueConstraint("name", "parent_id", name="uq_categories_name_parent"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id", ondelete="SET NULL"))
+    color: Mapped[str] = mapped_column(String(7), default="#64748b")
+    icon: Mapped[str | None] = mapped_column(String(50))
+    kind: Mapped[CategoryKind] = mapped_column(_enum(CategoryKind, "category_kind"))
+
+    parent: Mapped[Category | None] = relationship(remote_side=[id])
+
+
+class Transaction(Base):
+    __tablename__ = "transactions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    external_id: Mapped[str] = mapped_column(String(150), unique=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    date: Mapped[date] = mapped_column(Date, index=True)
+    amount_cents: Mapped[int] = mapped_column(BigInteger)
+    description: Mapped[str] = mapped_column(String(255))
+    raw_description: Mapped[str | None] = mapped_column(String(255))
+    category_id: Mapped[int | None] = mapped_column(
+        ForeignKey("categories.id", ondelete="SET NULL"), index=True
+    )
+    provider_category: Mapped[str | None] = mapped_column(String(100))
+    source: Mapped[Source] = mapped_column(_enum(Source, "transaction_source"))
+    is_internal_transfer: Mapped[bool] = mapped_column(Boolean, default=False)
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+    account: Mapped[Account] = relationship(back_populates="transactions")
+    category: Mapped[Category | None] = relationship()
+
+
+class Rule(Base):
+    __tablename__ = "rules"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pattern: Mapped[str] = mapped_column(String(255))
+    is_regex: Mapped[bool] = mapped_column(Boolean, default=False)
+    field: Mapped[str] = mapped_column(String(50), default="description")
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id", ondelete="CASCADE"))
+    priority: Mapped[int] = mapped_column(Integer, default=100)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    category: Mapped[Category] = relationship()
+
+
+class Budget(Base):
+    __tablename__ = "budgets"
+    __table_args__ = (UniqueConstraint("category_id", "month", name="uq_budgets_category_month"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id", ondelete="CASCADE"))
+    month: Mapped[str] = mapped_column(String(7))  # "YYYY-MM"
+    limit_cents: Mapped[int] = mapped_column(BigInteger)
+
+    category: Mapped[Category] = relationship()
+
+
+class SyncRun(Base):
+    __tablename__ = "sync_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[SyncStatus] = mapped_column(_enum(SyncStatus, "sync_status"))
+    items_synced: Mapped[int] = mapped_column(Integer, default=0)
+    new_transactions: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text)

@@ -1,0 +1,59 @@
+"""Application settings loaded from environment variables and the root `.env` file."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_DB_PATH = REPO_ROOT / "data" / "financeiro.db"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=REPO_ROOT / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    database_url: str = f"sqlite:///{DEFAULT_DB_PATH.as_posix()}"
+    api_host: str = "127.0.0.1"
+    api_port: int = 8000
+    timezone: str = "America/Fortaleza"
+
+    # Pluggy / Meu Pluggy (phase 2)
+    pluggy_client_id: str = ""
+    pluggy_client_secret: SecretStr = SecretStr("")
+    pluggy_item_ids: str = ""
+    sync_hour: int = 7
+
+    # WhatsApp reports via UAZAPI (phase 7, disabled until configured)
+    uazapi_base_url: str = ""
+    uazapi_token: SecretStr = SecretStr("")
+    whatsapp_report_number: str = ""
+
+    @property
+    def pluggy_item_id_list(self) -> list[str]:
+        return [item.strip() for item in self.pluggy_item_ids.split(",") if item.strip()]
+
+    @property
+    def pluggy_configured(self) -> bool:
+        return bool(
+            self.pluggy_client_id
+            and self.pluggy_client_secret.get_secret_value()
+            and self.pluggy_item_id_list
+        )
+
+    @property
+    def whatsapp_configured(self) -> bool:
+        return bool(
+            self.uazapi_base_url
+            and self.uazapi_token.get_secret_value()
+            and self.whatsapp_report_number
+        )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
