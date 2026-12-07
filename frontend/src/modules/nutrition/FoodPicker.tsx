@@ -62,7 +62,12 @@ export function FoodPicker({
                 </button>
               </li>
             ))}
-            {options.length === 0 && (
+            {found.isError && (
+              <li className="px-2 py-2 text-xs text-rose-600">
+                Erro na busca: {found.error.message}
+              </li>
+            )}
+            {options.length === 0 && !found.isError && (
               <li className="px-2 py-2 text-xs text-slate-500">
                 {query.trim().length >= 2 ? "Nada encontrado." : "Digite para buscar."}
               </li>
