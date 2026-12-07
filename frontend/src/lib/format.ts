@@ -34,3 +34,19 @@ export function formatMonth(month: string): string {
   const name = monthNames[mon - 1];
   return name ? `${name} de ${year}` : month;
 }
+
+const dateTime = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "America/Fortaleza",
+});
+
+/** Formats a timestamp in Fortaleza time, e.g. "07/12/2026, 09:30". */
+export function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const value = new Date(iso);
+  return Number.isNaN(value.getTime()) ? iso : dateTime.format(value);
+}
