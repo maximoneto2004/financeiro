@@ -7,9 +7,18 @@
 *.sqlite3
 data/
 
-# Extratos
+# Extratos e relatórios gerados (dados reais)
 *.ofx
+*.qfx
 *.csv
+*.xlsx
+extratos/
+reports/
+# Fixtures fictícias de teste podem ser versionadas
+!backend/tests/fixtures/**
+
+# Frontend build
+frontend/dist/
 
 # Python
 __pycache__/
