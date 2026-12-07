@@ -87,7 +87,12 @@ def report_sections(session: Session, ctx: ReportContext) -> list[Section]:
             if bars:
                 rate = round(100 * total_done / total_sched) if total_sched else 0
                 items = [
-                    Metric("Cumprimento", f"{rate}%", tone="good" if rate >= 80 else "neutral")
+                    Metric(
+                        "Hábitos cumpridos",
+                        f"{rate}%",
+                        tone="good" if rate >= 80 else "neutral",
+                        highlight=True,
+                    )
                 ]
                 if best[0]:
                     items.append(Metric("Maior sequência", f"{best[0]} dias", best[1]))

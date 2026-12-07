@@ -10,7 +10,7 @@ from app.modules.goals.models import Goal, GoalKind
 from app.modules.goals.progress import progress
 from app.modules.goals.report import report_sections
 from app.modules.goals.seed import seed
-from app.reports.blocks import Progress, ReportContext, ReportKind
+from app.reports.blocks import Metrics, Progress, ReportContext, ReportKind
 
 TODAY = date(2026, 12, 7)
 
@@ -89,6 +89,7 @@ def test_report_lists_active_goals(client: TestClient, session: Session) -> None
     ctx = ReportContext(ReportKind.MONTHLY, date(2026, 11, 1), date(2026, 12, 1), TODAY)
     sections = report_sections(session, ctx)
     assert sections[0].title == "Metas de vida"
-    assert isinstance(sections[0].blocks[0], Progress)
+    assert isinstance(sections[0].blocks[0], Metrics)
+    assert any(isinstance(b, Progress) for b in sections[0].blocks)
     daily = ReportContext(ReportKind.DAILY, TODAY, TODAY + timedelta(days=1), TODAY)
     assert report_sections(session, daily) == []

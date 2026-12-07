@@ -319,7 +319,7 @@ def _weekly(session: Session, ctx: ReportContext) -> list[Section]:
         [
             Metrics(
                 [
-                    Metric("Gastos", brl(expense), change(expense, prev_expense)),
+                    Metric("Gastos", brl(expense), change(expense, prev_expense), highlight=True),
                     Metric("Entradas", brl(income)),
                     Metric("Média por dia", brl(expense // 7)),
                 ]
@@ -387,6 +387,7 @@ def _monthly(session: Session, ctx: ReportContext) -> list[Section]:
                         brl(net),
                         f"{rate}% das entradas" if rate is not None else None,
                         tone="good" if net >= 0 else "bad",
+                        highlight=True,
                     ),
                 ]
             )

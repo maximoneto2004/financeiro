@@ -65,11 +65,7 @@ export function JournalPage() {
             ) : undefined
           }
         >
-          {view.data ? (
-            <EntryEditor key={day} view={view.data} />
-          ) : (
-            <Empty>Carregando…</Empty>
-          )}
+          {view.data ? <EntryEditor key={day} view={view.data} /> : <Empty>Carregando…</Empty>}
         </Card>
         {view.data && view.data.on_this_day.length > 0 && (
           <Card title="Neste dia">

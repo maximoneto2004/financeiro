@@ -25,7 +25,15 @@ def report_sections(session: Session, ctx: ReportContext) -> list[Section]:
     if moods:
         avg = sum(moods) / len(moods)
         tone = "good" if avg >= 4 else "bad" if avg < 2.5 else "neutral"
-        items.append(Metric("Humor médio", f"{avg:.1f}".replace(".", ","), MOODS[round(avg)], tone))
+        items.append(
+            Metric(
+                "Humor médio",
+                f"{avg:.1f}".replace(".", ","),
+                MOODS[round(avg)],
+                tone,
+                highlight=True,
+            )
+        )
     if energies:
         avg = sum(energies) / len(energies)
         items.append(Metric("Energia média", f"{avg:.1f}".replace(".", ",")))

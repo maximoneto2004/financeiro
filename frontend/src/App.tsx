@@ -11,7 +11,7 @@ export default function App() {
   const enabled = new Set(health.data?.modules.map((m) => m.key) ?? []);
   const modules = health.data ? allModules.filter((m) => m.core || enabled.has(m.key)) : [];
   const pages = modules.flatMap((m) => m.pages);
-  const [route] = useHashRoute(pages[0]?.route ?? "financas");
+  const [route] = useHashRoute(pages[0]?.route ?? "hoje");
   const [owner, setOwner] = useState<Owner>("all");
 
   const page = pages.find((p) => p.route === route) ?? pages[0];
@@ -25,7 +25,7 @@ export default function App() {
       owner={owner}
       onOwnerChange={setOwner}
     >
-      {page?.render({ owner })}
+      {page?.render({ owner, modules })}
     </Layout>
   );
 }

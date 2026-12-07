@@ -64,6 +64,7 @@ def report_sections(session: Session, ctx: ReportContext) -> list[Section]:
                 "Treinos",
                 str(len(period)),
                 f"meta {streak.target}/semana" if ctx.kind is ReportKind.WEEKLY else None,
+                highlight=True,
             ),
             Metric("Volume", _tonnes(_volume(period))),
             Metric("Recordes", str(len(recs)), tone="good" if recs else "neutral"),

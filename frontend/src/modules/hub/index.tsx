@@ -1,9 +1,13 @@
 import type { FrontendModule } from "../types";
 import { ReportsPage } from "./ReportsPage";
+import { TodayPage } from "./TodayPage";
 
 export const hubModule: FrontendModule = {
   key: "hub",
   label: "Hub",
   core: true,
-  pages: [{ route: "relatorios", label: "Relatórios", render: () => <ReportsPage /> }],
+  pages: [
+    { route: "hoje", label: "Hoje", render: ({ modules }) => <TodayPage modules={modules} /> },
+    { route: "relatorios", label: "Relatórios", render: () => <ReportsPage /> },
+  ],
 };

@@ -38,6 +38,7 @@ class Metric:
     value: str
     hint: str | None = None
     tone: str = "neutral"  # neutral | good | bad | accent
+    highlight: bool = False  # also shown in the cross-module "Destaques" of the period
 
 
 @dataclass

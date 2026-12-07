@@ -9,7 +9,16 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.modules.goals.models import Goal, GoalStatus
 from app.modules.goals.progress import PACE_LABELS, progress
-from app.reports.blocks import Block, Note, Progress, ReportContext, ReportKind, Section
+from app.reports.blocks import (
+    Block,
+    Metric,
+    Metrics,
+    Note,
+    Progress,
+    ReportContext,
+    ReportKind,
+    Section,
+)
 
 
 def report_sections(session: Session, ctx: ReportContext) -> list[Section]:
@@ -30,9 +39,24 @@ def report_sections(session: Session, ctx: ReportContext) -> list[Section]:
     finished = [g for g in goals if g.done_on and ctx.start <= g.done_on < ctx.end]
     for g in finished:
         blocks.append(Note(f"Meta concluída: {g.title}!", "good"))
-    for g in goals:
-        if g.status != GoalStatus.ACTIVE:
-            continue
+    active = [g for g in goals if g.status == GoalStatus.ACTIVE]
+    if active:
+        paces = [progress(g, last_day).pace for g in active]
+        good = sum(1 for p in paces if p in ("ahead", "on_track", "none"))
+        blocks.append(
+            Metrics(
+                [
+                    Metric(
+                        "Metas no ritmo",
+                        f"{good} de {len(active)}",
+                        tone="good" if good == len(active) else "neutral",
+                        highlight=True,
+                    ),
+                    Metric("Concluídas no período", str(len(finished))),
+                ]
+            )
+        )
+    for g in active:
         p = progress(g, last_day)
         text = f"{round(p.share * 100)}%"
         if PACE_LABELS[p.pace]:

@@ -3,6 +3,17 @@ import type { Owner } from "./finance/api";
 
 export interface PageContext {
   owner: Owner;
+  /** The modules turned on (MODULES in .env), in menu order. */
+  modules: FrontendModule[];
+}
+
+/** A card the module shows on the "Hoje" page. */
+export interface TodayCard {
+  key: string;
+  title: string;
+  /** Page the card's title links to. */
+  route: string;
+  render: () => ReactNode;
 }
 
 export interface ModulePage {
@@ -20,4 +31,5 @@ export interface FrontendModule {
   /** Hub-level pages, always on (not listed in MODULES). */
   core?: boolean;
   pages: ModulePage[];
+  today?: TodayCard[];
 }

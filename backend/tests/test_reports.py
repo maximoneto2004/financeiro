@@ -141,3 +141,22 @@ def test_report_text_helpers() -> None:
     assert short_names("PIX ENVIADO SORTE MAIS BET") == "PIX ENVIADO SORTE MAIS BET"
     assert short_names("PIX ENVIADO IFOOD.COM AGENCIA") == "PIX ENVIADO IFOOD.COM AGENCIA"
     assert short_names("Mercado Exemplo") == "Mercado Exemplo"
+
+
+def test_weekly_report_opens_with_cross_module_highlights() -> None:
+    from app.reports.blocks import Metric, Metrics, ReportContext, ReportKind, Section
+    from app.reports.service import _with_highlights
+
+    ctx = ReportContext(ReportKind.WEEKLY, date(2026, 12, 1), date(2026, 12, 8), date(2026, 12, 7))
+    finance = Section(
+        "Resumo", [Metrics([Metric("Gastos", "R$ 10,00", highlight=True)])], "finance"
+    )
+    training = Section("Treino", [Metrics([Metric("Treinos", "3", highlight=True)])], "training")
+    out = _with_highlights([finance, training], ctx)
+    assert out[0].title == "Destaques da semana"
+    first = out[0].blocks[0]
+    assert isinstance(first, Metrics) and [m.label for m in first.items] == ["Gastos", "Treinos"]
+    # one module alone gets no extra section; daily reports never do
+    assert _with_highlights([finance], ctx) == [finance]
+    daily = ReportContext(ReportKind.DAILY, date(2026, 12, 7), date(2026, 12, 8), date(2026, 12, 7))
+    assert _with_highlights([finance, training], daily) == [finance, training]

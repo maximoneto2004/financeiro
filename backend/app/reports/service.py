@@ -12,7 +12,7 @@ from app import clock
 from app.config import Settings
 from app.core_models import ReportRun
 from app.modules import enabled_modules
-from app.reports.blocks import KIND_LABELS, ReportContext, ReportKind, Section
+from app.reports.blocks import KIND_LABELS, Metric, Metrics, ReportContext, ReportKind, Section
 from app.reports.pdf import render
 from app.reports.whatsapp import WhatsAppError, send_document
 
@@ -66,7 +66,29 @@ def build_sections(session: Session, settings: Settings, ctx: ReportContext) -> 
         except Exception:  # one broken module must not block the whole report
             log.exception("Report sections failed for module %s", module.key)
             sections.append(Section(f"{module.name}: erro ao montar esta parte", module=module.key))
-    return sections
+    return _with_highlights(sections, ctx)
+
+
+def _with_highlights(sections: list[Section], ctx: ReportContext) -> list[Section]:
+    """Weekly/monthly reports open with one headline number per module ("Destaques")."""
+    if ctx.kind is ReportKind.DAILY:
+        return sections
+    items: list[Metric] = []
+    seen: set[tuple[str, str]] = set()
+    for section in sections:
+        for block in section.blocks:
+            if not isinstance(block, Metrics):
+                continue
+            for m in block.items:
+                key = (section.module, m.label)
+                if m.highlight and key not in seen:
+                    seen.add(key)
+                    items.append(Metric(m.label, m.value, m.hint, m.tone))
+    if len({module for module, _ in seen}) < 2:
+        return sections  # a single module: its own section already says it
+    title = "Destaques da semana" if ctx.kind is ReportKind.WEEKLY else "Destaques do mês"
+    rows = [Metrics(items[i : i + 4]) for i in range(0, len(items), 4)]
+    return [Section(title, list(rows), module="hub"), *sections]
 
 
 def build_pdf(session: Session, settings: Settings, ctx: ReportContext) -> tuple[str, bytes]:

@@ -58,7 +58,10 @@ def report_sections(session: Session, ctx: ReportContext) -> list[Section]:
     metrics = [
         Metric("Dias registrados", f"{n} de {ctx.days}"),
         Metric(
-            "Média de calorias", f"{avg_kcal} kcal", f"meta {goals.kcal}" if goals.kcal else None
+            "Média de calorias",
+            f"{avg_kcal} kcal",
+            f"meta {goals.kcal}" if goals.kcal else None,
+            highlight=True,
         ),
         Metric(
             "Média de proteína",

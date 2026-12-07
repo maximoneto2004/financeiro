@@ -38,7 +38,7 @@ const KINDS: { value: GoalKind; label: string; hint: string }[] = [
 ];
 
 export function GoalsPage() {
-  const goals = useQuery({ queryKey: ["goals"], queryFn: goalsApi.list });
+  const goals = useQuery({ queryKey: ["life-goals"], queryFn: goalsApi.list });
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Goal | null>(null);
   const [showClosed, setShowClosed] = useState(false);
@@ -111,7 +111,7 @@ function useGoalMutation<T>(fn: (arg: T) => Promise<unknown>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["goals"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["life-goals"] }),
   });
 }
 
@@ -382,7 +382,7 @@ function ClosedList({ goals }: { goals: Goal[] }) {
 
 function GoalForm({ goal, onClose }: { goal: Goal | null; onClose: () => void }) {
   const qc = useQueryClient();
-  const areas = useQuery({ queryKey: ["goals", "areas"], queryFn: goalsApi.areas });
+  const areas = useQuery({ queryKey: ["life-goals", "areas"], queryFn: goalsApi.areas });
   const [form, setForm] = useState<GoalInput>(
     goal
       ? {
@@ -413,7 +413,7 @@ function GoalForm({ goal, onClose }: { goal: Goal | null; onClose: () => void })
         ? goalsApi.update(goal.id, form)
         : goalsApi.create({ ...form, milestones: steps.split("\n").filter((s) => s.trim()) }),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["goals"] });
+      void qc.invalidateQueries({ queryKey: ["life-goals"] });
       onClose();
     },
   });
