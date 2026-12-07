@@ -133,6 +133,7 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
     parser.add_argument("--no-demo", action="store_true", help="não cria dados fictícios")
+    parser.add_argument("--clear-demo", action="store_true", help="apaga os dados fictícios")
     parser.add_argument("--setup", action="store_true", help="só instala, migra e popula")
     args = parser.parse_args()
 
