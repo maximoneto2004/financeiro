@@ -18,8 +18,8 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Meu Hub"
-    # Enabled modules, comma-separated (available: finance, training)
-    modules: str = "finance,training"
+    # Enabled modules, comma-separated (available: finance, training, nutrition)
+    modules: str = "finance,training,nutrition"
 
     database_url: str = f"sqlite:///{DEFAULT_DB_PATH.as_posix()}"
     api_host: str = "127.0.0.1"
@@ -64,6 +64,11 @@ class Settings(BaseSettings):
     anthropic_model: str = "claude-opus-5-5"
     openai_api_key: SecretStr = SecretStr("")
     openai_model: str = ""
+    # Speech to text for the nutrition module: local faster-whisper (pip extra "audio"), or the
+    # OpenAI transcription API when OPENAI_API_KEY is set and TRANSCRIBE_PROVIDER allows it.
+    transcribe_provider: str = "auto"  # auto | local | openai | off
+    whisper_model: str = "small"
+    openai_transcribe_model: str = "gpt-4o-mini-transcribe"
 
     # Banco Inter PJ API (optional, phase 8): mTLS certificate from the Inter PJ app.
     inter_client_id: str = ""

@@ -35,10 +35,22 @@ ficam num banco SQLite na sua máquina e o servidor escuta apenas em `127.0.0.1`
 - Evolução por exercício (carga máxima e 1RM estimado), recordes pessoais comemorados ao salvar,
   metas de carga, sequência de semanas batendo a meta e medalhas.
 
+## Módulo Alimentação
+
+- Conte o que comeu por áudio (ou digitando): a transcrição roda no seu computador (Whisper) e a
+  IA separa alimentos, quantidades e refeições; os nutrientes vêm da tabela **TACO**
+  (NEPA/UNICAMP) com as medidas caseiras do IBGE. Você confere e ajusta tudo antes de salvar.
+- Totais do dia contra metas de calorias e macros, histórico de 30 dias e alimentos próprios
+  (whey, barras, receitas). O áudio nunca é guardado.
+
+Para gravar áudio, instale o Whisper local uma vez (baixa um modelo de ~500 MB na primeira
+transcrição): `backend/.venv/Scripts/pip install -e "backend[audio]"` no Windows, ou
+`backend/.venv/bin/pip install -e "backend[audio]"` no macOS/Linux. Para interpretar, use o
+Ollama (veja "IA") ou uma chave de IA paga. Sem nada disso, ainda dá para buscar e lançar
+alimentos à mão.
+
 ## Próximos módulos
 
-- **Alimentação**: conte o seu dia por áudio; a transcrição e a interpretação rodam localmente
-  (Whisper + Ollama), com os nutrientes da tabela TACO. Chave de IA paga é opcional.
 - **Agenda** (Google Calendar), tarefas e hábitos, metas de vida, documentos e vencimentos, diário.
 
 O andamento está em [`CLAUDE.md`](CLAUDE.md#status).

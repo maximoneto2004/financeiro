@@ -329,7 +329,20 @@ tempo viram uma cobrança (troca de plano). Relatório mensal recortado pelo mê
   semeado uma vez; treinos demo (`demo=true`) somem no primeiro treino real.
 - Relatórios: diário (treino do dia), semanal e mensal (treinos, volume, recordes, sequência).
 
-**Próximo passo:** módulo Alimentação por áudio (`nutrition`).
+**Alimentação ✅** (`app/modules/nutrition`, migração 0012, telas em `src/modules/nutrition`).
+- `data/taco.json`: 597 alimentos da TACO (por 100 g) + medidas caseiras do IBGE (POF) para 204,
+  extraídos do pacote npm `taco-br-mcp` (MIT; fontes e créditos em `data/README.md`).
+  `taco.py`: busca em português (sinônimos e frases comuns, ex.: "arroz branco" → "tipo 1") e
+  gramas por medida caseira ("3 colheres de sopa").
+- `transcribe.py`: Whisper local (`faster-whisper`, extra `audio`, modelo `WHISPER_MODEL`) ou
+  OpenAI se houver chave; o áudio vai para um arquivo temporário e é apagado em seguida.
+- `interpret.py`: `app.ai.complete_json` extrai alimento, quantidade, unidade, gramas estimadas e
+  refeição; o backend casa com a TACO (medida caseira > estimativa da IA > 100 g).
+- Registros guardam nutrientes calculados (kcal e decigramas); metas em
+  `app_meta.nutrition_goals`; alimentos próprios em `nutrition_custom_foods`.
+- Relatórios: diário (macros x metas e o que comeu), semanal/mensal (médias e dias na meta).
+
+**Próximo passo:** módulo Agenda (`agenda`, Google Calendar).
 
 ## Pendências do Máximo
 
@@ -347,4 +360,7 @@ Coisas que só ele pode fazer; o sistema segue funcionando sem elas.
 - **Inter PJ pela API** (se não voltar no Meu Pluggy): criar a integração no app Inter Empresas
   com "Consultar extrato", baixar o certificado e preencher `INTER_*`.
 - **Orçamentos e metas**: definir os limites reais (iFood, gasto do mês, quanto guardar).
-- **Ligar o Treino**: pôr `MODULES=finance,training` no `.env` (o padrão sem a linha já liga).
+- **Ligar Treino e Alimentação**: `MODULES=finance,training,nutrition` no `.env` (sem a linha,
+  já vêm ligados).
+- **Áudio da alimentação**: instalar o Whisper local (`pip install -e "backend[audio]"` no venv)
+  e o Ollama, ou pôr uma chave de IA.

@@ -27,6 +27,9 @@ dev = [
 mcp = [
     "mcp>=2.3",  # local read-only MCP server (python -m app.mcp_server)
 ]
+audio = [
+    "faster-whisper>=1.1",  # local speech to text for the nutrition module (~500 MB model)
+]
 
 [build-system]
 requires = ["setuptools>=75"]
@@ -34,6 +37,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["app*"]
+
+[tool.setuptools.package-data]
+"app.modules.nutrition" = ["data/*.json"]
 
 [tool.ruff]
 line-length = 100
@@ -49,7 +55,7 @@ plugins = ["pydantic.mypy"]
 exclude = ["alembic/versions/"]
 
 [[tool.mypy.overrides]]
-module = ["apscheduler.*"]
+module = ["apscheduler.*", "faster_whisper.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
