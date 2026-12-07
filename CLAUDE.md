@@ -1,15 +1,33 @@
-# CLAUDE.md — Financeiro
+# CLAUDE.md — Hub pessoal (começando por Finanças)
 
 Contexto para qualquer sessão do Claude que trabalhe neste repositório. Leia inteiro antes de mexer.
 
 ## O que é
 
-Sistema web **local** de finanças pessoais do Máximo (desenvolvedor em Fortaleza, fuso
-America/Fortaleza, GMT-3), para substituir o app PR Finance. Roda só no computador dele, com
-**custo zero**: nada pago, nenhuma hospedagem, nenhuma API de IA paga. O código é **público** no
-GitHub.
+**Hub pessoal local e modular** do Máximo (desenvolvedor em Fortaleza, fuso America/Fortaleza,
+GMT-3). Começou como sistema de finanças para substituir o app PR Finance e virou a central da vida
+dele: finanças, agenda, treino, alimentação etc., cada área um **módulo**. Roda só no computador,
+com **custo zero**: nada pago, nenhuma hospedagem; IA paga só se o próprio usuário puser a chave
+dele no `.env` (opcional). O código é **público** no GitHub.
 
-Contas: Banco Inter PF, Banco Inter PJ (MEI) e PicPay.
+**Qualquer pessoa deve conseguir clonar e rodar** (a namorada dele, também dev, vai usar no PC
+dela): nada pessoal no código, tudo configurável pelo `.env` (`APP_NAME`, `MODULES`, fuso, contas,
+chaves). Virar serviço multiusuário fica para depois; por enquanto é uma instalação por pessoa.
+
+Contas do Máximo no módulo Finanças: Banco Inter PF, Banco Inter PJ (MEI) e PicPay.
+
+## Arquitetura modular
+
+- Backend: `backend/app/` tem o núcleo (`config`, `db`, `clock`, `scheduler`, `core_models`,
+  `api/core.py` com `/api/health` que lista os módulos ligados). Cada módulo vive em
+  `backend/app/modules/<chave>/` com models, rotas (`/api/<módulo>/...`), jobs agendados e seed,
+  e se registra em `app/modules/__init__.py` (`all_modules`). `MODULES=finance,...` liga/desliga.
+- Todas as tabelas ficam no mesmo SQLite e nas mesmas migrações Alembic; prefixe as tabelas de
+  módulos novos com o nome do módulo (ex.: `training_sets`).
+- Frontend: `frontend/src/modules/<chave>/` com páginas e `index.tsx` (rotas do menu);
+  registro em `src/modules/registry.ts`. O menu mostra só os módulos que a API diz estarem ligados.
+- Módulos podem ler dados uns dos outros só via serviços Python explícitos (ex.: relatório semanal
+  cruzando finanças + treino), nunca acoplando tabelas.
 
 ## Como trabalhar aqui
 
@@ -35,7 +53,11 @@ Contas: Banco Inter PF, Banco Inter PJ (MEI) e PicPay.
 - Qualidade: ruff + mypy (strict) no Python; eslint + prettier no front. TypeScript fica em 6.x
   porque o typescript-eslint ainda não suporta o TS 7.
 - Execução: `python scripts/dev.py` (Windows/macOS/Linux) ou `make dev`. API em 127.0.0.1:8000,
-  app em 127.0.0.1:5173 (o Vite faz proxy de `/api`). Nada escuta fora de 127.0.0.1.
+  app em 127.0.0.1:5173 (o Vite faz proxy de `/api`). Nada escuta fora de 127.0.0.1. O `dev.py`
+  derruba instâncias antigas deste projeto presas nas portas (no Windows o reloader do uvicorn
+  deixava o worker órfão) e mata a árvore de processos ao sair (`taskkill /T /F`).
+- Atalho da Área de Trabalho: `pythonw scripts/abrir.py` sobe tudo oculto se preciso (log em
+  `data/logs/dev.log`) e abre o app em janela própria (`BROWSER_PATH`/`BROWSER_PROFILE` no `.env`).
 - Checagem completa: `python scripts/check.py` ou `make check`.
 
 ## Convenções de dados
@@ -85,8 +107,12 @@ Contas: Banco Inter PF, Banco Inter PJ (MEI) e PicPay.
 - **Vigiar o iFood**: limite mensal próprio e alerta.
 - **Metas mensais configuráveis**: limite de gastos, quanto guardar no mês, fundos/reservas.
 - **Relatórios em PDF pelo WhatsApp via UAZAPI** (escolha dele, substitui Telegram/e-mail):
-  diário, semanal e mensal, cada um com conteúdo diferente. Por enquanto só deixar a integração
-  preparada (config no `.env.example`), sem conectar.
+  diário, semanal e mensal, cada um com conteúdo diferente. O semanal pode cruzar módulos
+  (gastos + treinos + alimentação). Preparar a integração (config no `.env.example`).
+- **Renda recorrente em dólar**: ele recebe o mesmo valor fixo em USD todo mês. Configurar valor e
+  dia previsto (sem cadastro mês a mês), converter para BRL pela **PTAX do Banco Central** (API
+  pública e gratuita, olinda.bcb.gov.br), usar na previsão do mês e mostrar o efeito do câmbio.
+  Quando a entrada real chega pela sync, casar com a prevista e marcar como recebida.
 
 ## Fontes de dados
 
@@ -106,25 +132,45 @@ OFX/CSV. Lançamento manual.
 
 ## Fases
 
-1. **Fundação** — estrutura, CLAUDE.md, .gitignore, .env.example, README, backend com migrações e
-   seed fictício, frontend conectado à API, comando único. ✅
-2. **Sincronização** — cliente Pluggy com testes (fixtures), sync manual ("Sincronizar agora",
-   respeitando 24h) e agendada (APScheduler, `SYNC_HOUR`), `sync_runs`, tela de status, aviso de
-   autorização expirada, mapeamento de categorias da Pluggy.
+Finanças (módulo `finance`):
+
+1. **Fundação** ✅ — estrutura, CLAUDE.md, .gitignore, .env.example, README, migrações, seed
+   fictício, frontend conectado à API, comando único.
+2. **Sincronização** ✅ — cliente Pluggy com fixtures, sync manual (respeitando 24h) e agendada,
+   `sync_runs`, tela de status, aviso de autorização expirada, mapeamento de categorias.
 3. **Transações** — lista com filtros (período, conta, PF/PJ, categoria, busca), edição de
-   categoria (oferece criar regra), notas, marcação/confirmação de transferência interna, detecção
+   categoria (oferece criar regra), notas, confirmação/desfazer de transferência interna, detecção
    heurística de transferências.
-4. **Dashboard** — mês atual × anterior, por categoria, evolução mensal, PF × PJ, maiores gastos,
-   entradas × saídas, **previsão de fechamento do mês**, card do **iFood**.
+4. **Dashboard e previsão** — mês atual × anterior, por categoria, evolução mensal, PF × PJ,
+   maiores gastos, entradas × saídas, card do **iFood**, **renda recorrente em USD com PTAX** e
+   **previsão de fechamento do mês** com fluxo de caixa projetado.
 5. **Regras, orçamentos e metas** — CRUD de regras, recategorização em massa, orçamento mensal por
    categoria com alerta visual, **limite do iFood**, **metas mensais** (gasto máximo, quanto
    guardar, reservas/fundos) e **metas de patrimônio gamificadas** (20k/30k/40k).
-6. **Importação e recorrências** — OFX e CSV com prévia e deduplicação; **detecção de assinaturas
-   e cobranças recorrentes** com visão de gastos com IA.
+6. **Importação e recorrências** — OFX e CSV com prévia e deduplicação; **assinaturas e cobranças
+   recorrentes** com visão de gastos com IA (mensal/anual).
 7. **Relatórios em PDF** — diário, semanal e mensal (conteúdos diferentes), gerados localmente e
    enviados pelo WhatsApp via UAZAPI quando configurado; histórico de envios.
 8. **Opcional** — API do Inter PJ; servidor MCP local somente leitura; categorização com LLM local
    (Ollama) para o que sobrar.
+
+Módulos seguintes do hub (depois das fases de finanças, nesta ordem):
+
+9. **Treino** (`training`) — exercícios, treinos/sessões, séries com carga, reps e RPE; evolução
+   por exercício (gráfico de carga e volume), **recordes pessoais** e gamificação (sequências,
+   medalhas, metas de carga).
+10. **Alimentação por áudio** (`nutrition`) — grava o resumo do dia por áudio no navegador;
+    transcrição local com Whisper (faster-whisper), interpretação dos alimentos e porções por LLM
+    **local (Ollama) por padrão**, com chave Claude/OpenAI opcional no `.env`; nutrientes pela
+    **tabela TACO** (versionada no repo); todos os valores editáveis antes de salvar; totais
+    diários e metas de macros.
+11. **Agenda** (`agenda`) — Google Calendar via OAuth do próprio usuário (credenciais no `.env`),
+    visão do dia/semana no hub e no relatório.
+12. **Tarefas e hábitos** (`habits`), **Metas de vida** (`goals`), **Documentos e vencimentos**
+    (`documents`: CNH, passaporte, garantias, com alertas) e **Diário rápido** (`journal`).
+13. **Painel "Hoje"** — página inicial do hub cruzando módulos; relatório semanal no WhatsApp
+    juntando tudo.
+14. **Depois**: serviço multiusuário (login, dados por usuário) se fizer sentido.
 
 ## Segurança (inegociável: o repositório é público)
 
@@ -132,8 +178,11 @@ OFX/CSV. Lançamento manual.
   (`git status` + `git diff --cached --stat`, e procurar por tokens/CPF/CNPJ).
 - Prints e exemplos só com dados fictícios.
 - Não logar credenciais, tokens nem descrições completas de transações reais.
-- Nenhuma telemetria. Chamadas externas só para a Pluggy, a API do Inter (se implementada) e a
-  UAZAPI (relatórios, quando configurada).
+- Nenhuma telemetria. Chamadas externas só para serviços que o usuário configurou: Pluggy, API do
+  Inter (se implementada), UAZAPI (relatórios), PTAX do Banco Central (câmbio, pública), Google
+  Calendar (agenda) e, se houver chave no `.env`, Claude/OpenAI. Sem chave, a IA é local (Ollama).
+- Dados de saúde (treino, alimentação, áudio) ficam só no banco local; áudios não são guardados
+  depois de transcritos, a menos que o usuário peça.
 
 ## Fase 0 — Setup do Meu Pluggy (o Máximo faz, você guia)
 
@@ -171,5 +220,11 @@ push da branch de trabalho ao fechar cada fase (nunca na `main` sem pedido) e s�
   passou de 24 h. Tabela `pluggy_items` guarda status/expiração; a UI mostra aviso de renovação.
 - Frontend: menu lateral, página Sincronização, avisos de autorização expirada/vencendo.
 - Teste manual sem credenciais: `tests/pluggy_fake.py` simula a API a partir das fixtures.
+
+**Reorganização em hub modular ✅** (2026-12-07): finanças movido para `app/modules/finance`
+(API em `/api/finance/...`), registro de módulos, `MODULES`/`APP_NAME` no `.env`, frontend por
+módulos, `scripts/abrir.py`, `dev.py` libera portas presas. Sync: se `GET /items/{id}` der 404
+(acontece com itens do Meu Pluggy), segue direto para `GET /accounts?itemId=`; erro por item fica
+em `pluggy_items.last_error` e aparece na tela.
 
 **Próximo passo:** Fase 3 — transações.
