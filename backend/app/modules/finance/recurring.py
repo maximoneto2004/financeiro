@@ -295,8 +295,11 @@ def _groups(session: Session, owner: OwnerFilter, today: date) -> dict[str, list
     return groups
 
 
-def detect_recurring(session: Session, owner: OwnerFilter = OwnerFilter.ALL) -> list[Charge]:
-    today = clock.today()
+def detect_recurring(
+    session: Session, owner: OwnerFilter = OwnerFilter.ALL, today: date | None = None
+) -> list[Charge]:
+    """Recurring charges as seen on `today` (default: now; reports pass the period end)."""
+    today = today or clock.today()
     paths = {v: k for k, v in category_paths(session).items()}
     overrides = {o.key: o for o in session.scalars(select(RecurringCharge))}
     charges: list[Charge] = []
@@ -306,7 +309,7 @@ def detect_recurring(session: Session, owner: OwnerFilter = OwnerFilter.ALL) -> 
     for key, rows in _groups(session, owner, today).items():
         lenient = key in BRAND_KEYS or any(r[3] in subscription_ids for r in rows)
         candidates: list[tuple[str, list[Row]]] = [(key, rows)]
-        if lenient and len(rows) >= 4:
+        if lenient and len(rows) >= 3:
             # Several subscriptions under one merchant (Apple, Google): one charge per price band.
             chains = _plan_changes(_bands(rows))
             if len(chains) == 1 and len(chains[0]) > 1 and _evaluate(rows, today, lenient=True):
@@ -376,9 +379,11 @@ def _brl_short(cents: int) -> str:
     return f"R$ {cents / 100:.2f}".replace(".", ",")
 
 
-def ai_spending(session: Session, owner: OwnerFilter = OwnerFilter.ALL) -> list[AiTool]:
+def ai_spending(
+    session: Session, owner: OwnerFilter = OwnerFilter.ALL, today: date | None = None
+) -> list[AiTool]:
     """Every AI tool charged in the lookback, with monthly totals, cadence or not."""
-    today = clock.today()
+    today = today or clock.today()
     ai_category_ids = {v for k, v in category_paths(session).items() if k.startswith(AI_CATEGORY)}
     months = list(reversed(_last_months(today, 6)))
     window_start = today - timedelta(days=AI_WINDOW_DAYS)

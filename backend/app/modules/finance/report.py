@@ -8,6 +8,7 @@ net-worth levels, subscriptions and the USD income).
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import date, timedelta
 
 from sqlalchemy import select
@@ -15,7 +16,12 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import OwnerFilter
 from app.modules.finance.fx import usd_brl
-from app.modules.finance.goals import budget_lines, monthly_goal_status, net_worth_status
+from app.modules.finance.goals import (
+    NetWorthStatus,
+    budget_lines,
+    monthly_goal_status,
+    net_worth_status,
+)
 from app.modules.finance.insights import (
     base_query,
     delivery_summary,
@@ -26,7 +32,13 @@ from app.modules.finance.insights import (
     shift_month,
     totals,
 )
-from app.modules.finance.models import Account, AccountType, RecurringIncome, Transaction
+from app.modules.finance.models import (
+    Account,
+    AccountType,
+    NetWorthSnapshot,
+    RecurringIncome,
+    Transaction,
+)
 from app.modules.finance.recurring import ai_spending, detect_recurring
 from app.reports.blocks import (
     Bar,
@@ -81,7 +93,24 @@ ACCOUNT_KIND = {
     AccountType.CREDIT_CARD: "cartão",
     AccountType.SAVINGS: "poupança",
 }
-PIX_TEXT = re.compile(r"^(.*\bpix\b[^-:]*[-:]\s*)(.+)$", re.IGNORECASE)
+PIX_TEXT = re.compile(
+    r"^(?P<head>.*?\bpix\b(?:\s+(?:enviado|recebido|transf\w*))?(?:\s+(?:para|de))?\s*[-:]?\s*)"
+    r"(?P<name>.+?)(?P<tail>\s+com\s+saldo.*)?$",
+    re.IGNORECASE,
+)
+NAME_PARTICLES = {"de", "da", "do", "das", "dos", "e"}
+# Words that mark a company, not a person (compared without accents, lower-case).
+BUSINESS_WORDS = {
+    "ltda", "me", "mei", "sa", "eireli", "epp", "cia", "companhia", "comercio", "servicos",
+    "servico", "loja", "lojas", "mercado", "supermercado", "farmacia", "posto", "bet", "bets",
+    "pagamentos", "pagamento", "instituicao", "banco", "digital", "tecnologia", "solucoes",
+    "store", "shop", "restaurante", "restaurantes", "bar", "ifood", "com", "brasil", "sorte",
+    "apostas", "games", "clube", "academia", "energia", "telecom", "distribuidora", "industria",
+    "transportes", "holding", "grupo", "invest", "capital", "consultoria", "ltd", "inc", "llc",
+    "online", "agencia", "associacao", "condominio", "igreja", "escola", "colegio", "clinica",
+    "hospital", "laboratorio", "seguros", "seguradora", "imobiliaria", "auto", "pecas", "docas",
+    "ifd", "uber", "rappi", "nubank", "picpay", "inter", "mercadopago", "pagseguro", "stone",
+}  # fmt: skip
 
 
 def account_label(institution: str, kind: AccountType) -> str:
@@ -89,15 +118,32 @@ def account_label(institution: str, kind: AccountType) -> str:
     return f"{bank} · {ACCOUNT_KIND.get(kind, kind.value)}"
 
 
+def _plain(word: str) -> str:
+    return unicodedata.normalize("NFKD", word).encode("ascii", "ignore").decode().lower()
+
+
+def looks_like_person(name: str) -> bool:
+    words = name.split()
+    if not 2 <= len(words) <= 6:
+        return False
+    for word in words:
+        plain = _plain(word).strip(".")
+        if not plain.isalpha() or plain in BUSINESS_WORDS:
+            return False
+    return sum(_plain(w) not in NAME_PARTICLES for w in words) >= 2
+
+
 def short_names(description: str) -> str:
-    """'Pix enviado - Maria Silva Souza' -> 'Pix enviado - Maria S. S.' (PDFs travel by chat)."""
+    """'Pix enviado - Maria Silva Souza' -> 'Pix enviado - Maria S. S.' (PDFs travel by chat).
+
+    Only names that look like a person are shortened; companies stay as they are.
+    """
     found = PIX_TEXT.match(description)
-    if not found:
+    if not found or not looks_like_person(found.group("name")):
         return description
-    words = found.group(2).split()
-    if not 2 <= len(words) <= 6 or any(ch.isdigit() for ch in found.group(2)):
-        return description
-    return found.group(1) + " ".join([words[0], *(f"{w[0].upper()}." for w in words[1:])])
+    words = [w for w in found.group("name").split() if _plain(w) not in NAME_PARTICLES]
+    short = " ".join([words[0], *(f"{w[0].upper()}." for w in words[1:])])
+    return f"{found.group('head')}{short}".rstrip()
 
 
 def _transactions(
@@ -382,8 +428,9 @@ def _monthly(session: Session, ctx: ReportContext) -> list[Section]:
 
     sections = [overview, pf_pj, categories, _delivery(session, ctx, start, end)]
     sections.append(_income_section(session, start))
-    sections.append(_subscriptions_section(session))
-    sections.append(_net_worth_section(session, ctx.today))
+    as_of = min(ctx.today, ctx.end - timedelta(days=1))
+    sections.append(_subscriptions_section(session, as_of))
+    sections.append(_net_worth_section(session, ctx.today, as_of))
     top = _transactions(session, start, end, limit=10, expenses_only=True)
     sections.append(Section("Maiores gastos", [_tx_table(top) if top else Note("Nenhum gasto.")]))
     return [s for s in sections if s.blocks]
@@ -425,9 +472,13 @@ def _income_section(session: Session, start: date) -> Section:
     return Section("Renda recorrente", list(blocks))
 
 
-def _subscriptions_section(session: Session) -> Section:
-    charges = [c for c in detect_recurring(session) if c.active and not c.ignored and not c.is_ai]
-    tools = ai_spending(session)
+def _subscriptions_section(session: Session, as_of: date) -> Section:
+    charges = [
+        c
+        for c in detect_recurring(session, today=as_of)
+        if c.active and not c.ignored and not c.is_ai
+    ]
+    tools = ai_spending(session, today=as_of)
     if not charges and not tools:
         return Section("Assinaturas")
     ai_monthly = sum(t.monthly_cents for t in tools)
@@ -464,8 +515,10 @@ def _subscriptions_section(session: Session) -> Section:
     return Section("Assinaturas e IA", list(blocks))
 
 
-def _net_worth_section(session: Session, today: date) -> Section:
+def _net_worth_section(session: Session, today: date, as_of: date) -> Section:
     status = net_worth_status(session, today)
+    if as_of < today:
+        return _past_net_worth(session, status, as_of)
     blocks: list[Metrics | Progress | Note] = [
         Metrics(
             [
@@ -480,4 +533,29 @@ def _net_worth_section(session: Session, today: date) -> Section:
         blocks.append(
             Progress(goal.name, goal.share, f"{brl(goal.target_cents)} · {goal.share}%{done}")
         )
+    return Section("Patrimônio e metas", list(blocks))
+
+
+def _past_net_worth(session: Session, status: NetWorthStatus, as_of: date) -> Section:
+    """Net worth at the end of a closed month, from the daily snapshots."""
+    snapshot = session.scalar(
+        select(NetWorthSnapshot)
+        .where(NetWorthSnapshot.date <= as_of)
+        .order_by(NetWorthSnapshot.date.desc())
+        .limit(1)
+    )
+    if snapshot is None:
+        return Section("Patrimônio e metas", [Note("Sem registro de patrimônio nesse período.")])
+    value = snapshot.value_cents
+    blocks: list[Metrics | Progress | Note] = [
+        Metrics([Metric("Patrimônio", brl(value), f"em {snapshot.date:%d/%m/%Y}", "accent")])
+    ]
+    for goal in status.goals:
+        share = max(0, min(100, round(value * 100 / goal.target_cents))) if goal.target_cents else 0
+        done = (
+            f" (conquistada em {goal.achieved_at:%d/%m/%Y})"
+            if goal.achieved_at and goal.achieved_at <= as_of
+            else ""
+        )
+        blocks.append(Progress(goal.name, share, f"{brl(goal.target_cents)} · {share}%{done}"))
     return Section("Patrimônio e metas", list(blocks))

@@ -383,3 +383,59 @@ def test_category_fix_runs_once(db: Session) -> None:
     assert apply_category_fixes(db) == 1
     assert _tx(db, "old-bill").category_id == paths[CARD_BILL_PAYMENT]
     assert apply_category_fixes(db) == 0
+
+
+def test_bill_payment_wrongly_paired_is_unpaired(db: Session) -> None:
+    from app.modules.finance.models import InternalStatus
+    from app.modules.finance.rules import apply_category_fixes
+    from app.modules.finance.transfers import detect_internal_transfers
+
+    accounts = []
+    for n in range(2):
+        acc = Account(
+            external_id=f"acc-{n}",
+            institution="Banco",
+            name=f"Conta {n}",
+            type=AccountType.CHECKING,
+            owner_type=OwnerType.PF,
+            source=Source.PLUGGY,
+        )
+        db.add(acc)
+        accounts.append(acc)
+    db.flush()
+    paths = category_paths(db)
+    for ext, acc, cents, desc in (
+        ("bill", accounts[0], -50000, "Pagamento efetuado - Pagamento Fatura"),
+        ("income", accounts[1], 50000, "Pix recebido Cliente"),
+    ):
+        db.add(
+            Transaction(
+                external_id=ext,
+                account_id=acc.id,
+                date=date(2026, 8, 11),
+                amount_cents=cents,
+                description=desc,
+                raw_description=desc,
+                provider_category="Transfers",
+                category_id=paths["Pix e transferências"],
+                category_source=CategorySource.PROVIDER,
+                source=Source.PLUGGY,
+            )
+        )
+    db.flush()
+    assert detect_internal_transfers(db) == 1  # the old, wrong pairing
+    assert _tx(db, "bill").internal_status == InternalStatus.AUTO
+    apply_category_fixes(db)
+    bill, income = _tx(db, "bill"), _tx(db, "income")
+    assert bill.category_id == paths[CARD_BILL_PAYMENT] and not bill.is_internal_transfer
+    assert not income.is_internal_transfer and income.transfer_pair_id is None
+    assert detect_internal_transfers(db) == 0  # bill payments are never paired again
+
+
+def test_pix_to_ifood_is_delivery(db: Session) -> None:
+    from app.modules.finance.categorize import Categorizer
+
+    match = Categorizer(db).categorize(
+        "PIX ENVIADO IFOOD.COM AGENCIA DE RESTAURANTES ONLINE S.A.", None, "Transfers"
+    )
+    assert match.category_id == category_paths(db)["Alimentação/Delivery"]

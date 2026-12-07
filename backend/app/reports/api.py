@@ -80,7 +80,11 @@ def preview(kind: ReportKind, session: SessionDep, date: dt.date | None = None) 
     from app import clock
 
     settings = get_settings()
-    ctx = period_for(kind, date or clock.today(), settings)
+    if date is None:
+        today = clock.today()
+        # The monthly preview shows the last closed month unless a date is given.
+        date = today.replace(day=1) if kind is ReportKind.MONTHLY else today
+    ctx = period_for(kind, date, settings)
     filename, content = build_pdf(session, settings, ctx)
     session.commit()  # persists caches (exchange rate) touched while building
     return Response(

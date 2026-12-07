@@ -134,4 +134,10 @@ def test_report_text_helpers() -> None:
     assert account_label("Banco Inter", AccountType.CREDIT_CARD) == "Inter · cartão"
     assert short_names("Pix enviado - Maria Silva Souza") == "Pix enviado - Maria S. S."
     assert short_names("Pix enviado - Loja 123 Ltda") == "Pix enviado - Loja 123 Ltda"
+    assert short_names("PIX ENVIADO JOAO DA SILVA COM SALDO") == "PIX ENVIADO JOAO S."
+    assert short_names("Pix enviado - Companhia Docas do Ceara") == (
+        "Pix enviado - Companhia Docas do Ceara"
+    )
+    assert short_names("PIX ENVIADO SORTE MAIS BET") == "PIX ENVIADO SORTE MAIS BET"
+    assert short_names("PIX ENVIADO IFOOD.COM AGENCIA") == "PIX ENVIADO IFOOD.COM AGENCIA"
     assert short_names("Mercado Exemplo") == "Mercado Exemplo"

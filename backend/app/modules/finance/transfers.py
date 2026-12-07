@@ -15,7 +15,12 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modules.finance.defaults import INTERNAL_TRANSFER, UNCATEGORIZED, category_paths
+from app.modules.finance.defaults import (
+    CARD_BILL_PAYMENT,
+    INTERNAL_TRANSFER,
+    UNCATEGORIZED,
+    category_paths,
+)
 from app.modules.finance.models import (
     Account,
     AccountType,
@@ -37,6 +42,8 @@ class Candidate:
 
 def detect_internal_transfers(session: Session, since: date | None = None) -> int:
     """Pair unreviewed transactions that look like transfers. Returns pairs created."""
+    paths = category_paths(session)
+    bill_payment = paths.get(CARD_BILL_PAYMENT)
     stmt = (
         select(Transaction.id, Transaction.account_id, Transaction.date, Transaction.amount_cents)
         .join(Account)
@@ -47,6 +54,8 @@ def detect_internal_transfers(session: Session, since: date | None = None) -> in
             Transaction.internal_status.is_distinct_from(InternalStatus.CONFIRMED),
             Transaction.category_source != CategorySource.USER,
             Transaction.amount_cents != 0,
+            # A card bill payment leaves the checking account; it is not money between accounts.
+            Transaction.category_id.is_distinct_from(bill_payment),
         )
         .order_by(Transaction.date, Transaction.id)
     )
@@ -59,7 +68,7 @@ def detect_internal_transfers(session: Session, since: date | None = None) -> in
         if row.amount_cents < 0:
             outflows.setdefault(-row.amount_cents, []).append(row)
 
-    internal_category = category_paths(session).get(INTERNAL_TRANSFER)
+    internal_category = paths.get(INTERNAL_TRANSFER)
     used: set[int] = set()
     pairs = 0
     for inflow in (r for r in rows if r.amount_cents > 0):
@@ -114,3 +123,16 @@ def set_internal(session: Session, tx: Transaction, internal: bool) -> list[Tran
                 item.category_id = paths.get(UNCATEGORIZED)
                 item.category_source = CategorySource.DEFAULT
     return affected
+
+
+def unpair(session: Session, tx: Transaction) -> None:
+    """Drop an automatic pairing so both sides can be categorized (and paired) again."""
+    affected = [tx]
+    if tx.transfer_pair_id:
+        other = session.get(Transaction, tx.transfer_pair_id)
+        if other is not None:
+            affected.append(other)
+    for item in affected:
+        item.transfer_pair_id = None
+        item.is_internal_transfer = False
+        item.internal_status = None

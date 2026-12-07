@@ -240,7 +240,7 @@ def test_plan_change_is_one_charge(
 
     monkeypatch.setattr(clock, "today", lambda: date(2026, 12, 20))
     paths = category_paths(session)
-    prices = [(7, -10491), (8, -10491), (9, -11690), (10, -2190), (11, -2190), (12, -2190)]
+    prices = [(9, -11091), (10, -11091), (11, -2190)]
     for n, (month, cents) in enumerate(prices):
         session.add(
             Transaction(
