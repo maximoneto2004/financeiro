@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.modules import all_modules
 from app.modules.finance.defaults import (
     CARD_BILL_PAYMENT,
     INTERNAL_TRANSFER,
@@ -76,7 +77,8 @@ def _setup(session: Session) -> None:
 def test_health_lists_modules(client: TestClient) -> None:
     body = client.get("/api/health").json()
     assert body["status"] == "ok"
-    assert [m["key"] for m in body["modules"]] == ["finance", "training", "nutrition", "agenda"]
+    assert [m["key"] for m in body["modules"]] == [m.key for m in all_modules()]
+    assert {"finance", "habits"} <= {m["key"] for m in body["modules"]}
 
 
 def test_finance_info(client: TestClient) -> None:

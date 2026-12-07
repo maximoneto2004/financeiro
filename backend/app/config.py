@@ -18,8 +18,9 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Meu Hub"
-    # Enabled modules, comma-separated (available: finance, training, nutrition, agenda)
-    modules: str = "finance,training,nutrition,agenda"
+    # Enabled modules, comma-separated (available: finance, training, nutrition, agenda,
+    # habits, goals, documents, journal)
+    modules: str = "finance,training,nutrition,agenda,habits,goals,documents,journal"
 
     database_url: str = f"sqlite:///{DEFAULT_DB_PATH.as_posix()}"
     api_host: str = "127.0.0.1"

@@ -43,10 +43,11 @@ class Module:
 def all_modules() -> list[Module]:
     from app.modules.agenda import module as agenda
     from app.modules.finance import module as finance
+    from app.modules.habits import module as habits
     from app.modules.nutrition import module as nutrition
     from app.modules.training import module as training
 
-    return [finance, training, nutrition, agenda]
+    return [finance, training, nutrition, agenda, habits]
 
 
 def enabled_modules(settings: Settings) -> list[Module]:
