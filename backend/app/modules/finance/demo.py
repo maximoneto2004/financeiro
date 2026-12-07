@@ -12,13 +12,13 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app import clock
-from app.defaults import (
+from app.modules.finance.defaults import (
     CARD_BILL_PAYMENT,
     INTERNAL_TRANSFER,
     UNCATEGORIZED,
     category_paths,
 )
-from app.models import Account, AccountType, OwnerType, Source, Transaction
+from app.modules.finance.models import Account, AccountType, OwnerType, Source, Transaction
 
 DEMO_PREFIX = "demo-"
 MONTHS_OF_HISTORY = 4

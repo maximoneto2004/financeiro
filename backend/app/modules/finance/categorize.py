@@ -8,14 +8,14 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.defaults import (
+from app.modules.finance.defaults import (
     CARD_BILL_PAYMENT,
     INTERNAL_TRANSFER,
     INVESTMENTS,
     UNCATEGORIZED,
     category_paths,
 )
-from app.models import CategorySource, Rule
+from app.modules.finance.models import CategorySource, Rule
 
 # Pluggy category names (lower-case, as returned in `category`) -> our category path.
 # Taxonomy from https://docs.pluggy.ai/en/docs/products/transaction-categorization.md

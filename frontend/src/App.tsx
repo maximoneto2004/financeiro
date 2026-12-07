@@ -1,36 +1,31 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Layout, type NavItem } from "./components/Layout";
-import type { Owner } from "./lib/api";
+import { Layout } from "./components/Layout";
+import { coreApi } from "./lib/core";
 import { useHashRoute } from "./lib/router";
-import { HomePage } from "./pages/HomePage";
-import { SyncPage } from "./pages/SyncPage";
-
-const nav: NavItem[] = [
-  { route: "inicio", label: "Início", ownerFilter: true },
-  { route: "sincronizacao", label: "Sincronização" },
-];
+import type { Owner } from "./modules/finance/api";
+import { allModules } from "./modules/registry";
 
 export default function App() {
-  const [route] = useHashRoute("inicio");
+  const health = useQuery({ queryKey: ["health"], queryFn: coreApi.health });
+  const enabled = new Set(health.data?.modules.map((m) => m.key) ?? []);
+  const modules = health.data ? allModules.filter((m) => enabled.has(m.key)) : [];
+  const pages = modules.flatMap((m) => m.pages);
+  const [route] = useHashRoute(pages[0]?.route ?? "financas");
   const [owner, setOwner] = useState<Owner>("all");
 
-  let page;
-  switch (route) {
-    case "sincronizacao":
-      page = <SyncPage />;
-      break;
-    default:
-      page = <HomePage owner={owner} />;
-  }
+  const page = pages.find((p) => p.route === route) ?? pages[0];
 
   return (
     <Layout
-      nav={nav}
-      route={nav.some((n) => n.route === route) ? route : "inicio"}
+      appName={health.data?.app_name ?? "Meu Hub"}
+      modules={modules}
+      page={page}
+      apiDown={health.isError}
       owner={owner}
       onOwnerChange={setOwner}
     >
-      {page}
+      {page?.render({ owner })}
     </Layout>
   );
 }

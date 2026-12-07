@@ -18,7 +18,7 @@ from typing import Any
 
 import httpx
 
-from app.pluggy.schemas import (
+from app.modules.finance.pluggy.schemas import (
     AccountsPage,
     PluggyAccount,
     PluggyItem,

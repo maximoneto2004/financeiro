@@ -3,9 +3,9 @@ from datetime import date
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.defaults import UNCATEGORIZED, ensure_default_categories
-from app.demo import DEMO_PREFIX, clear_demo_data, has_demo_data, seed_demo_data
-from app.models import Account, Category, Transaction
+from app.modules.finance.defaults import UNCATEGORIZED, ensure_default_categories
+from app.modules.finance.demo import DEMO_PREFIX, clear_demo_data, has_demo_data, seed_demo_data
+from app.modules.finance.models import Account, Category, Transaction
 
 
 def test_default_categories_are_idempotent(session: Session) -> None:

@@ -8,7 +8,7 @@ from typing import Any
 
 import httpx
 
-from app.pluggy.client import PluggyClient
+from app.modules.finance.pluggy.client import PluggyClient
 
 FIXTURES = Path(__file__).parent / "fixtures" / "pluggy"
 ITEM_ID = "11111111-aaaa-4bbb-8ccc-000000000001"
@@ -34,6 +34,8 @@ class FakePluggy:
         self.auth_calls = 0
         self.rate_limit_next = 0
         self.reject_key_once = False
+        self.item_missing = False
+        self.accounts_missing = False
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -52,6 +54,10 @@ class FakePluggy:
         if self.rate_limit_next:
             self.rate_limit_next -= 1
             return httpx.Response(429, headers={"RateLimit-Reset": "2"}, json={"code": 429})
+        if path.startswith("/items/") and self.item_missing:
+            return httpx.Response(404, json={"code": 404, "message": "item not found"})
+        if path == "/accounts" and self.accounts_missing:
+            return httpx.Response(404, json={"code": 404, "message": "item not found"})
         if path.startswith("/items/"):
             return httpx.Response(200, json=self.item)
         if path == "/accounts":

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Owner } from "../lib/api";
+import type { Owner } from "../modules/finance/api";
 
 const ownerOptions: { value: Owner; label: string }[] = [
   { value: "all", label: "Tudo" },

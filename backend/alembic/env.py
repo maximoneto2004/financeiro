@@ -5,13 +5,14 @@ from logging.config import fileConfig
 from sqlalchemy.engine import Connection
 
 from alembic import context
-from app import models  # noqa: F401  (registers tables on Base.metadata)
 from app.db import Base, engine
+from app.modules import import_all_models
 
 config = context.config
 if config.config_file_name is not None and config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name)
 
+import_all_models()
 target_metadata = Base.metadata
 
 

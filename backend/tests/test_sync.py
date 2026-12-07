@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app import clock
 from app.config import Settings
-from app.defaults import (
+from app.modules.finance.defaults import (
     CARD_BILL_PAYMENT,
     INTERNAL_TRANSFER,
     UNCATEGORIZED,
@@ -15,8 +15,8 @@ from app.defaults import (
     ensure_default_categories,
     ensure_default_rules,
 )
-from app.demo import has_demo_data, seed_demo_data
-from app.models import (
+from app.modules.finance.demo import has_demo_data, seed_demo_data
+from app.modules.finance.models import (
     Account,
     AccountType,
     CategorySource,
@@ -27,7 +27,7 @@ from app.models import (
     Transaction,
     TransactionStatus,
 )
-from app.sync import run_sync
+from app.modules.finance.sync import run_sync
 from tests.pluggy_fake import ITEM_ID, FakePluggy, load
 
 
@@ -178,3 +178,24 @@ def test_owner_locked_account_is_not_overwritten(db: Session, settings: Settings
     run_sync(db, fake.client(), settings, force=True)
     db.refresh(acc)
     assert acc.owner_type == OwnerType.PJ
+
+
+def test_item_endpoint_404_falls_back_to_accounts(db: Session, settings: Settings) -> None:
+    fake = FakePluggy()
+    fake.item_missing = True
+    result = run_sync(db, fake.client(), settings)
+    assert result.status == SyncStatus.SUCCESS
+    assert db.scalar(select(func.count()).select_from(Transaction)) == 10
+    state = db.scalar(select(PluggyItemState))
+    assert state is not None and state.last_error is None and state.last_synced_at is not None
+
+
+def test_unknown_item_reports_clear_error(db: Session, settings: Settings) -> None:
+    fake = FakePluggy()
+    fake.item_missing = True
+    fake.accounts_missing = True
+    result = run_sync(db, fake.client(), settings)
+    assert result.status == SyncStatus.ERROR
+    state = db.scalar(select(PluggyItemState))
+    assert state is not None and state.last_error is not None
+    assert "Connected Items" in state.last_error

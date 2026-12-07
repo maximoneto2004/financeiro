@@ -5,7 +5,8 @@ from dataclasses import dataclass, field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import AppMeta, Category, CategoryKind, Rule
+from app.core_models import AppMeta
+from app.modules.finance.models import Category, CategoryKind, Rule
 
 UNCATEGORIZED = "A categorizar"
 INTERNAL_TRANSFER = "Transferência interna"

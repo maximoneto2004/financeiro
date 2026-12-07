@@ -6,13 +6,13 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from app import scheduler
 from app.api.deps import SessionDep
 from app.config import get_settings
-from app.models import PluggyItemState, SyncRun, SyncStatus
-from app.sync import SyncBusyError, last_success, make_client, run_sync
+from app.modules.finance.models import PluggyItemState, SyncRun, SyncStatus
+from app.modules.finance.scheduler import next_run_at
+from app.modules.finance.sync import SyncBusyError, last_success, make_client, run_sync
 
-router = APIRouter(prefix="/api/sync", tags=["sync"])
+router = APIRouter(prefix="/api/finance/sync", tags=["finance"])
 
 EXPIRY_WARNING = timedelta(days=30)
 
@@ -36,6 +36,8 @@ class ItemOut(BaseModel):
     consent_expires_at: datetime | None
     last_updated_at: datetime | None
     checked_at: datetime
+    last_synced_at: datetime | None
+    last_error: str | None
     expired: bool
     expires_soon: bool
 
@@ -79,6 +81,8 @@ def _item_out(state: PluggyItemState) -> ItemOut:
         consent_expires_at=expires,
         last_updated_at=_aware(state.last_updated_at),
         checked_at=_aware(state.checked_at) or now,
+        last_synced_at=_aware(state.last_synced_at),
+        last_error=state.last_error,
         expired=expired,
         expires_soon=not expired and expires is not None and expires - now <= EXPIRY_WARNING,
     )
@@ -98,7 +102,7 @@ def sync_status(session: SessionDep) -> SyncStatusOut:
         item_count=len(configured_ids),
         scheduler_enabled=settings.scheduler_enabled,
         sync_hour=settings.sync_hour,
-        next_run_at=scheduler.next_run_at(),
+        next_run_at=next_run_at(),
         last_success_at=_aware(previous.started_at) if previous else None,
         running=any(r.status == SyncStatus.RUNNING for r in runs[:1]),
         runs=[SyncRunOut.model_validate(r, from_attributes=True) for r in runs],

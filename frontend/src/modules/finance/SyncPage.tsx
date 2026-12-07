@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, Card, Empty } from "../components/ui";
-import { api, type Account, type SyncRun } from "../lib/api";
-import { formatBRL, formatDate, formatDateTime } from "../lib/format";
+import { Badge, Button, Card, Empty } from "../../components/ui";
+import { api, type Account, type SyncRun } from "./api";
+import { formatBRL, formatDate, formatDateTime } from "../../lib/format";
 
 const runStatus: Record<SyncRun["status"], { label: string; tone: string }> = {
   running: { label: "Rodando", tone: "blue" },
@@ -93,20 +93,37 @@ export function SyncPage() {
         <Card title="Conexões">
           <ul className="divide-y divide-slate-100 text-sm">
             {data.items.map((item) => (
-              <li key={item.item_id} className="flex flex-wrap items-center justify-between py-2.5">
-                <div>
-                  <p className="font-medium">{item.connector_name ?? "Conexão"}</p>
-                  <p className="text-xs text-slate-500">
-                    Atualizada na Pluggy em {formatDateTime(item.last_updated_at)} · autorização até{" "}
-                    {item.consent_expires_at ? formatDate(item.consent_expires_at) : "—"}
-                  </p>
+              <li key={item.item_id} className="py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="font-medium">
+                      {item.connector_name ?? "Conexão"}{" "}
+                      <span className="font-mono text-xs text-slate-400">
+                        {item.item_id.slice(0, 8)}…
+                      </span>
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Última sincronização daqui: {formatDateTime(item.last_synced_at)}
+                      {item.last_updated_at &&
+                        ` · atualizada na Pluggy em ${formatDateTime(item.last_updated_at)}`}
+                      {item.consent_expires_at &&
+                        ` · autorização até ${formatDate(item.consent_expires_at)}`}
+                    </p>
+                  </div>
+                  {item.expired ? (
+                    <Badge tone="red">Autorização expirada</Badge>
+                  ) : item.last_error ? (
+                    <Badge tone="red">Erro</Badge>
+                  ) : item.expires_soon ? (
+                    <Badge tone="amber">Vence em breve</Badge>
+                  ) : (
+                    <Badge tone="green">OK</Badge>
+                  )}
                 </div>
-                {item.expired ? (
-                  <Badge tone="red">Autorização expirada</Badge>
-                ) : item.expires_soon ? (
-                  <Badge tone="amber">Vence em breve</Badge>
-                ) : (
-                  <Badge tone="green">{item.status ?? "OK"}</Badge>
+                {item.last_error && (
+                  <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
+                    {item.last_error}
+                  </p>
                 )}
               </li>
             ))}

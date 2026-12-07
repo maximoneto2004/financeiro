@@ -4,8 +4,19 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.defaults import CARD_BILL_PAYMENT, INTERNAL_TRANSFER, ensure_default_categories
-from app.models import Account, AccountType, Category, OwnerType, Source, Transaction
+from app.modules.finance.defaults import (
+    CARD_BILL_PAYMENT,
+    INTERNAL_TRANSFER,
+    ensure_default_categories,
+)
+from app.modules.finance.models import (
+    Account,
+    AccountType,
+    Category,
+    OwnerType,
+    Source,
+    Transaction,
+)
 
 
 def _setup(session: Session) -> None:
@@ -62,36 +73,40 @@ def _setup(session: Session) -> None:
     session.commit()
 
 
-def test_health(client: TestClient) -> None:
+def test_health_lists_modules(client: TestClient) -> None:
     body = client.get("/api/health").json()
     assert body["status"] == "ok"
-    assert body["demo_data"] is False
+    assert [m["key"] for m in body["modules"]] == ["finance"]
+
+
+def test_finance_info(client: TestClient) -> None:
+    assert client.get("/api/finance/info").json()["demo_data"] is False
 
 
 def test_summary_excludes_internal_transfers_and_card_bill(
     client: TestClient, session: Session
 ) -> None:
     _setup(session)
-    all_ = client.get("/api/summary/month", params={"month": "2026-11"}).json()
+    all_ = client.get("/api/finance/summary/month", params={"month": "2026-11"}).json()
     assert all_["income_cents"] == 1_000_00
     assert all_["expense_cents"] == 120_00 + 80_00 + 30_00
 
-    pf = client.get("/api/summary/month", params={"month": "2026-11", "owner": "PF"}).json()
+    pf = client.get("/api/finance/summary/month", params={"month": "2026-11", "owner": "PF"}).json()
     assert pf["income_cents"] == 0
     assert pf["expense_cents"] == 230_00
 
-    pj = client.get("/api/summary/month", params={"month": "2026-11", "owner": "PJ"}).json()
+    pj = client.get("/api/finance/summary/month", params={"month": "2026-11", "owner": "PJ"}).json()
     assert pj["income_cents"] == 1_000_00
     assert pj["expense_cents"] == 0
 
 
 def test_transactions_owner_filter(client: TestClient, session: Session) -> None:
     _setup(session)
-    assert len(client.get("/api/transactions").json()) == 7
-    pj = client.get("/api/transactions", params={"owner": "PJ"}).json()
+    assert len(client.get("/api/finance/transactions").json()) == 7
+    pj = client.get("/api/finance/transactions", params={"owner": "PJ"}).json()
     assert {t["description"] for t in pj} == {"Client", "To PF"}
-    assert len(client.get("/api/accounts", params={"owner": "PF"}).json()) == 2
+    assert len(client.get("/api/finance/accounts", params={"owner": "PF"}).json()) == 2
 
 
 def test_invalid_month(client: TestClient) -> None:
-    assert client.get("/api/summary/month", params={"month": "2026-13"}).status_code == 422
+    assert client.get("/api/finance/summary/month", params={"month": "2026-13"}).status_code == 422

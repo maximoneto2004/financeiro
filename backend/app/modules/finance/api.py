@@ -1,19 +1,25 @@
-"""Phase 1 API: health, accounts, categories, transactions and a monthly summary."""
+"""Finance API: info, accounts, categories, transactions and a monthly summary."""
 
 from datetime import date
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import Select, func, select, text
+from sqlalchemy import Select, func, select
 
-from app import __version__, clock
+from app import clock
 from app.api.deps import OwnerFilter, SessionDep
 from app.config import get_settings
-from app.demo import has_demo_data
-from app.models import Account, Category, CategoryKind, OwnerType, Transaction
-from app.schemas import AccountOut, CategoryOut, HealthOut, MonthSummaryOut, TransactionOut
+from app.modules.finance.demo import has_demo_data
+from app.modules.finance.models import Account, Category, CategoryKind, OwnerType, Transaction
+from app.modules.finance.schemas import (
+    AccountOut,
+    CategoryOut,
+    FinanceInfoOut,
+    MonthSummaryOut,
+    TransactionOut,
+)
 
-router = APIRouter(prefix="/api")
+router = APIRouter(prefix="/api/finance", tags=["finance"])
 
 
 def _filter_owner[T](stmt: Select[T], owner: OwnerFilter) -> Select[T]:
@@ -22,14 +28,10 @@ def _filter_owner[T](stmt: Select[T], owner: OwnerFilter) -> Select[T]:
     return stmt.where(Account.owner_type == owner.value)
 
 
-@router.get("/health", response_model=HealthOut)
-def health(session: SessionDep) -> HealthOut:
-    session.execute(text("SELECT 1"))
+@router.get("/info", response_model=FinanceInfoOut)
+def finance_info(session: SessionDep) -> FinanceInfoOut:
     settings = get_settings()
-    return HealthOut(
-        status="ok",
-        version=__version__,
-        database="ok",
+    return FinanceInfoOut(
         pluggy_configured=settings.pluggy_configured,
         whatsapp_configured=settings.whatsapp_configured,
         demo_data=has_demo_data(session),

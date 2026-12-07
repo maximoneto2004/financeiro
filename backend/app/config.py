@@ -7,7 +7,7 @@ from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_DB_PATH = REPO_ROOT / "data" / "financeiro.db"
+DEFAULT_DB_PATH = REPO_ROOT / "data" / "financeiro.db"  # name kept for existing installs
 
 
 class Settings(BaseSettings):
@@ -16,6 +16,10 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    app_name: str = "Meu Hub"
+    # Enabled modules, comma-separated (available: finance)
+    modules: str = "finance"
 
     database_url: str = f"sqlite:///{DEFAULT_DB_PATH.as_posix()}"
     api_host: str = "127.0.0.1"
@@ -38,6 +42,10 @@ class Settings(BaseSettings):
     uazapi_base_url: str = ""
     uazapi_token: SecretStr = SecretStr("")
     whatsapp_report_number: str = ""
+
+    @property
+    def module_keys(self) -> set[str]:
+        return {key.strip().lower() for key in self.modules.split(",") if key.strip()}
 
     @property
     def pluggy_item_id_list(self) -> list[str]:

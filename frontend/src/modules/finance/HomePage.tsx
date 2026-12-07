@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { StatCard } from "../components/ui";
-import { api, type Account, type Category, type Owner } from "../lib/api";
-import { formatBRL, formatDate, formatMonth } from "../lib/format";
+import { StatCard } from "../../components/ui";
+import { api, type Account, type Category, type Owner } from "./api";
+import { formatBRL, formatDate, formatMonth } from "../../lib/format";
 
 const accountTypeLabel: Record<Account["type"], string> = {
   checking: "Conta corrente",

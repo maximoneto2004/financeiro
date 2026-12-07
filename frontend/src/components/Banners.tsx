@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api } from "../lib/api";
+import { api } from "../modules/finance/api";
 import { formatDate } from "../lib/format";
 
 const renewSteps = (
@@ -51,8 +51,8 @@ export function AuthBanner() {
 }
 
 export function DemoBanner() {
-  const health = useQuery({ queryKey: ["health"], queryFn: api.health });
-  if (!health.data?.demo_data) return null;
+  const info = useQuery({ queryKey: ["finance-info"], queryFn: api.info });
+  if (!info.data?.demo_data) return null;
   return (
     <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
       Você está vendo <strong>dados fictícios de demonstração</strong>. Eles somem sozinhos na

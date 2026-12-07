@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from app.pluggy.client import PluggyAPIError, PluggyClient
+from app.modules.finance.pluggy.client import PluggyAPIError, PluggyClient
 from tests.pluggy_fake import ITEM_ID, FakePluggy
 
 

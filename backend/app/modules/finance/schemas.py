@@ -4,17 +4,14 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models import AccountType, CategoryKind, OwnerType, Source
+from app.modules.finance.models import AccountType, CategoryKind, OwnerType, Source
 
 
 class ORMModel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class HealthOut(BaseModel):
-    status: str
-    version: str
-    database: str
+class FinanceInfoOut(BaseModel):
     pluggy_configured: bool
     whatsapp_configured: bool
     demo_data: bool

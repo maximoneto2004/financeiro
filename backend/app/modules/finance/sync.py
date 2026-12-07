@@ -22,10 +22,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import clock
-from app.categorize import Categorizer
 from app.config import Settings
-from app.demo import clear_demo_data, has_demo_data
-from app.models import (
+from app.modules.finance.categorize import Categorizer
+from app.modules.finance.demo import clear_demo_data, has_demo_data
+from app.modules.finance.models import (
     Account,
     AccountType,
     CategorySource,
@@ -37,14 +37,18 @@ from app.models import (
     Transaction,
     TransactionStatus,
 )
-from app.pluggy.client import PluggyAPIError, PluggyClient
-from app.pluggy.schemas import PluggyAccount, PluggyItem, PluggyTransaction
+from app.modules.finance.pluggy.client import PluggyAPIError, PluggyClient
+from app.modules.finance.pluggy.schemas import PluggyAccount, PluggyItem, PluggyTransaction
 
 log = logging.getLogger(__name__)
 
 EXPIRED_CODES = {"USER_AUTHORIZATION_EXPIRED", "USER_AUTHORIZATION_REVOKED"}
 PJ_HINTS = re.compile(r"\b(pj|empresas?|business|mei|ltda|cnpj)\b", re.IGNORECASE)
 MIN_INTERVAL = timedelta(hours=24)
+ITEM_NOT_FOUND = (
+    "Item não encontrado na Pluggy. Confira se o itemId é o da aplicação (Demo → Connected Items,"
+    " conector MeuPluggy), e não o id que aparece no site meu.pluggy.ai."
+)
 
 _lock = threading.Lock()
 
@@ -139,12 +143,7 @@ class Synchronizer:
 
     # -- items ------------------------------------------------------------------------------
     def _store_item(self, item: PluggyItem) -> PluggyItemState:
-        state = self.session.scalar(
-            select(PluggyItemState).where(PluggyItemState.item_id == item.id)
-        )
-        if state is None:
-            state = PluggyItemState(item_id=item.id)
-            self.session.add(state)
+        state = self._item_state(item.id)
         state.connector_name = item.connector.name if item.connector else None
         state.status = item.status
         state.execution_status = item.executionStatus
@@ -157,8 +156,10 @@ class Synchronizer:
         return state
 
     # -- accounts ---------------------------------------------------------------------------
-    def _upsert_account(self, remote: PluggyAccount, item: PluggyItem) -> Account:
-        connector = item.connector.name if item.connector else None
+    def _upsert_account(
+        self, remote: PluggyAccount, item: PluggyItem | None, item_id: str
+    ) -> Account:
+        connector = item.connector.name if item and item.connector else None
         account = self.session.scalar(select(Account).where(Account.external_id == remote.id))
         if account is None and remote.number:
             # After re-authorization the item and account ids may change: match by number/type.
@@ -185,7 +186,7 @@ class Synchronizer:
         account.name = remote.marketingName or remote.name
         account.type = account_type(remote)
         account.number = remote.number
-        account.provider_item_id = item.id
+        account.provider_item_id = item_id
         if remote.balance is not None:
             account.balance_cents = to_cents(remote.balance)
             if account.type == AccountType.CREDIT_CARD:
@@ -271,16 +272,56 @@ class Synchronizer:
                 self.session.delete(tx)
 
     # -- item orchestration -----------------------------------------------------------------
+    def _fetch_item(self, item_id: str) -> PluggyItem | None:
+        """Item details, or None when Pluggy does not expose the item (404).
+
+        Accounts and transactions are still readable by itemId in that case, so the sync
+        goes on without the status/expiry metadata.
+        """
+        try:
+            item = self.client.get_item(item_id)
+        except PluggyAPIError as exc:
+            if exc.status_code != 404:
+                raise
+            return None
+        self._store_item(item)
+        return item
+
+    def _item_state(self, item_id: str) -> PluggyItemState:
+        state = self.session.scalar(
+            select(PluggyItemState).where(PluggyItemState.item_id == item_id)
+        )
+        if state is None:
+            state = PluggyItemState(item_id=item_id)
+            self.session.add(state)
+        return state
+
+    def record_item_result(self, result: ItemResult) -> None:
+        state = self._item_state(result.item_id)
+        state.last_error = result.error
+        state.checked_at = datetime.now(UTC)
+        if result.ok:
+            state.last_synced_at = datetime.now(UTC)
+
     def sync_item(self, item_id: str) -> ItemResult:
         result = ItemResult(item_id=item_id, ok=False)
-        item = self.client.get_item(item_id)
-        self._store_item(item)
-        if is_item_expired(item):
+        item = self._fetch_item(item_id)
+        if item is not None and is_item_expired(item):
             result.expired = True
             result.error = "Autorização do Meu Pluggy expirada"
             return result
-        for remote_account in self.client.list_accounts(item_id):
-            account = self._upsert_account(remote_account, item)
+        try:
+            remote_accounts = self.client.list_accounts(item_id)
+        except PluggyAPIError as exc:
+            if exc.status_code in (400, 404):
+                result.error = ITEM_NOT_FOUND
+                return result
+            raise
+        if item is None and not remote_accounts:
+            result.error = ITEM_NOT_FOUND
+            return result
+        for remote_account in remote_accounts:
+            account = self._upsert_account(remote_account, item, item_id)
             new, updated = self._sync_transactions(account, remote_account.id)
             result.accounts += 1
             result.new_transactions += new
@@ -297,9 +338,8 @@ class Synchronizer:
         if datetime.now(UTC) - since >= MIN_INTERVAL:
             return True
         for item_id in self.settings.pluggy_item_id_list:
-            item = self.client.get_item(item_id)
-            self._store_item(item)
-            if item.lastUpdatedAt is None or _aware(item.lastUpdatedAt) > since:
+            item = self._fetch_item(item_id)
+            if item is None or item.lastUpdatedAt is None or _aware(item.lastUpdatedAt) > since:
                 return True
         return False
 
@@ -335,12 +375,15 @@ def _run(session: Session, client: PluggyClient, settings: Settings, *, force: b
     results: list[ItemResult] = []
     for item_id in settings.pluggy_item_id_list:
         try:
-            results.append(sync.sync_item(item_id))
+            result = sync.sync_item(item_id)
             session.commit()
         except PluggyAPIError as exc:
             session.rollback()
-            log.warning("Pluggy sync failed for item %s: %s", item_id, exc)
-            results.append(ItemResult(item_id=item_id, ok=False, error=str(exc)))
+            log.warning("Pluggy sync failed for item %s…: %s", item_id[:8], exc)
+            result = ItemResult(item_id=item_id, ok=False, error=str(exc))
+        results.append(result)
+        sync.record_item_result(result)
+        session.commit()
 
     ok = [r for r in results if r.ok]
     if ok and has_demo_data(session):

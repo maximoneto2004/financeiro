@@ -1,9 +1,8 @@
+import { get, request } from "../../lib/http";
+
 export type Owner = "all" | "PF" | "PJ";
 
-export interface Health {
-  status: string;
-  version: string;
-  database: string;
+export interface FinanceInfo {
   pluggy_configured: boolean;
   whatsapp_configured: boolean;
   demo_data: boolean;
@@ -51,47 +50,6 @@ export interface MonthSummary {
   transaction_count: number;
 }
 
-export class ApiError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
-
-type Params = Record<string, string | number | boolean | null | undefined>;
-
-export async function request<T>(
-  method: string,
-  path: string,
-  options: { params?: Params; body?: unknown } = {},
-): Promise<T> {
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(options.params ?? {})) {
-    if (value !== undefined && value !== null && value !== "") query.set(key, String(value));
-  }
-  const qs = query.toString();
-  const response = await fetch(qs ? `${path}?${qs}` : path, {
-    method,
-    headers: options.body !== undefined ? { "Content-Type": "application/json" } : undefined,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
-  if (!response.ok) {
-    let detail = `Erro ${response.status}`;
-    try {
-      const data = (await response.json()) as { detail?: unknown };
-      if (typeof data.detail === "string") detail = data.detail;
-    } catch {
-      // keep the generic message
-    }
-    throw new ApiError(response.status, detail);
-  }
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
-}
-
-const get = <T>(path: string, params?: Params) => request<T>("GET", path, { params });
-
 export interface SyncRun {
   id: number;
   started_at: string;
@@ -111,6 +69,8 @@ export interface PluggyItemState {
   consent_expires_at: string | null;
   last_updated_at: string | null;
   checked_at: string;
+  last_synced_at: string | null;
+  last_error: string | null;
   expired: boolean;
   expires_soon: boolean;
 }
@@ -134,14 +94,14 @@ export interface SyncResult {
 }
 
 export const api = {
-  health: () => get<Health>("/api/health"),
-  accounts: (owner: Owner = "all") => get<Account[]>("/api/accounts", { owner }),
+  info: () => get<FinanceInfo>("/api/finance/info"),
+  accounts: (owner: Owner = "all") => get<Account[]>("/api/finance/accounts", { owner }),
   updateAccount: (id: number, body: Partial<Pick<Account, "name" | "owner_type" | "active">>) =>
-    request<Account>("PATCH", `/api/accounts/${id}`, { body }),
-  categories: () => get<Category[]>("/api/categories"),
+    request<Account>("PATCH", `/api/finance/accounts/${id}`, { body }),
+  categories: () => get<Category[]>("/api/finance/categories"),
   transactions: (owner: Owner, limit = 15) =>
-    get<Transaction[]>("/api/transactions", { owner, limit }),
-  monthSummary: (owner: Owner) => get<MonthSummary>("/api/summary/month", { owner }),
-  syncStatus: () => get<SyncStatus>("/api/sync/status"),
-  syncNow: () => request<SyncResult>("POST", "/api/sync"),
+    get<Transaction[]>("/api/finance/transactions", { owner, limit }),
+  monthSummary: (owner: Owner) => get<MonthSummary>("/api/finance/summary/month", { owner }),
+  syncStatus: () => get<SyncStatus>("/api/finance/sync/status"),
+  syncNow: () => request<SyncResult>("POST", "/api/finance/sync"),
 };
