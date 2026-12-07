@@ -4,7 +4,15 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
 
-from app.modules.finance.models import AccountType, CategoryKind, OwnerType, Source
+from app.modules.finance.models import (
+    AccountType,
+    CategoryKind,
+    CategorySource,
+    InternalStatus,
+    OwnerType,
+    Source,
+    TransactionStatus,
+)
 
 
 class ORMModel(BaseModel):
@@ -44,11 +52,74 @@ class TransactionOut(ORMModel):
     date: date
     amount_cents: int
     description: str
+    raw_description: str | None
     category_id: int | None
+    category_source: CategorySource
     provider_category: str | None
     source: Source
+    status: TransactionStatus
     is_internal_transfer: bool
+    internal_status: InternalStatus | None
+    transfer_pair_id: int | None
     notes: str | None
+
+
+class TransactionPage(BaseModel):
+    items: list[TransactionOut]
+    total: int
+    income_cents: int
+    expense_cents: int
+
+
+class TransactionUpdate(BaseModel):
+    category_id: int | None = None
+    notes: str | None = None
+    is_internal_transfer: bool | None = None
+
+
+class RuleSuggestion(BaseModel):
+    pattern: str
+    category_id: int
+    matches: int
+
+
+class TransactionUpdateOut(BaseModel):
+    transaction: TransactionOut
+    rule_suggestion: RuleSuggestion | None = None
+
+
+class BulkCategory(BaseModel):
+    ids: list[int]
+    category_id: int
+
+
+class TransferPairOut(BaseModel):
+    outflow: TransactionOut
+    inflow: TransactionOut
+
+
+class RuleIn(BaseModel):
+    pattern: str
+    is_regex: bool = False
+    field: str = "description"
+    category_id: int
+    priority: int = 100
+    active: bool = True
+
+
+class RuleOut(ORMModel):
+    id: int
+    pattern: str
+    is_regex: bool
+    field: str
+    category_id: int
+    priority: int
+    active: bool
+
+
+class RuleCreateOut(BaseModel):
+    rule: RuleOut
+    applied: int
 
 
 class MonthSummaryOut(BaseModel):

@@ -16,13 +16,12 @@ from app.modules.finance.schemas import (
     CategoryOut,
     FinanceInfoOut,
     MonthSummaryOut,
-    TransactionOut,
 )
 
 router = APIRouter(prefix="/api/finance", tags=["finance"])
 
 
-def _filter_owner[T](stmt: Select[T], owner: OwnerFilter) -> Select[T]:
+def filter_owner[T](stmt: Select[T], owner: OwnerFilter) -> Select[T]:
     if owner is OwnerFilter.ALL:
         return stmt
     return stmt.where(Account.owner_type == owner.value)
@@ -40,25 +39,13 @@ def finance_info(session: SessionDep) -> FinanceInfoOut:
 
 @router.get("/accounts", response_model=list[AccountOut])
 def list_accounts(session: SessionDep, owner: OwnerFilter = OwnerFilter.ALL) -> list[Account]:
-    stmt = _filter_owner(select(Account), owner).order_by(Account.owner_type, Account.name)
+    stmt = filter_owner(select(Account), owner).order_by(Account.owner_type, Account.name)
     return list(session.scalars(stmt))
 
 
 @router.get("/categories", response_model=list[CategoryOut])
 def list_categories(session: SessionDep) -> list[Category]:
     return list(session.scalars(select(Category).order_by(Category.kind, Category.name)))
-
-
-@router.get("/transactions", response_model=list[TransactionOut])
-def list_transactions(
-    session: SessionDep,
-    owner: OwnerFilter = OwnerFilter.ALL,
-    limit: int = Query(50, ge=1, le=500),
-    offset: int = Query(0, ge=0),
-) -> list[Transaction]:
-    stmt = _filter_owner(select(Transaction).join(Account), owner)
-    stmt = stmt.order_by(Transaction.date.desc(), Transaction.id.desc()).limit(limit).offset(offset)
-    return list(session.scalars(stmt))
 
 
 def _parse_month(month: str | None) -> tuple[str, date, date]:
@@ -99,7 +86,7 @@ def month_summary(
             (Category.kind.is_(None)) | (Category.kind != CategoryKind.TRANSFER),
         )
     )
-    sub = _filter_owner(counted, owner).subquery()
+    sub = filter_owner(counted, owner).subquery()
     income, expense, count = session.execute(
         select(
             func.coalesce(func.sum(sub.c.amount_cents).filter(sub.c.amount_cents > 0), 0),

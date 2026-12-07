@@ -35,12 +35,67 @@ export interface Transaction {
   date: string;
   amount_cents: number;
   description: string;
+  raw_description: string | null;
   category_id: number | null;
+  category_source: "user" | "rule" | "provider" | "default";
   provider_category: string | null;
   source: Account["source"];
+  status: "pending" | "posted";
   is_internal_transfer: boolean;
+  internal_status: "auto" | "confirmed" | "rejected" | null;
+  transfer_pair_id: number | null;
   notes: string | null;
 }
+
+export interface TransactionFilters {
+  owner?: Owner;
+  date_from?: string;
+  date_to?: string;
+  account_id?: number;
+  category_id?: number;
+  uncategorized?: boolean;
+  search?: string;
+  internal?: "include" | "exclude" | "only" | "review";
+  direction?: "in" | "out";
+  limit?: number;
+  offset?: number;
+}
+
+export interface TransactionPage {
+  items: Transaction[];
+  total: number;
+  income_cents: number;
+  expense_cents: number;
+}
+
+export interface RuleSuggestion {
+  pattern: string;
+  category_id: number;
+  matches: number;
+}
+
+export interface TransactionUpdate {
+  category_id?: number;
+  notes?: string | null;
+  is_internal_transfer?: boolean;
+}
+
+export interface TransferPair {
+  outflow: Transaction;
+  inflow: Transaction;
+}
+
+export interface Rule {
+  id: number;
+  pattern: string;
+  is_regex: boolean;
+  field: "description" | "raw_description";
+  category_id: number;
+  priority: number;
+  active: boolean;
+}
+
+export type RuleInput = Omit<Rule, "id">;
 
 export interface MonthSummary {
   month: string;
@@ -99,8 +154,31 @@ export const api = {
   updateAccount: (id: number, body: Partial<Pick<Account, "name" | "owner_type" | "active">>) =>
     request<Account>("PATCH", `/api/finance/accounts/${id}`, { body }),
   categories: () => get<Category[]>("/api/finance/categories"),
-  transactions: (owner: Owner, limit = 15) =>
-    get<Transaction[]>("/api/finance/transactions", { owner, limit }),
+  transactions: (filters: TransactionFilters) =>
+    get<TransactionPage>("/api/finance/transactions", { ...filters }),
+  updateTransaction: (id: number, body: TransactionUpdate) =>
+    request<{ transaction: Transaction; rule_suggestion: RuleSuggestion | null }>(
+      "PATCH",
+      `/api/finance/transactions/${id}`,
+      { body },
+    ),
+  bulkCategory: (ids: number[], category_id: number) =>
+    request<{ updated: number }>("POST", "/api/finance/transactions/bulk-category", {
+      body: { ids, category_id },
+    }),
+  transfersToReview: () => get<TransferPair[]>("/api/finance/transfers/review"),
+  confirmAllTransfers: () =>
+    request<{ confirmed: number }>("POST", "/api/finance/transfers/confirm-all"),
+  detectTransfers: () => request<{ pairs: number }>("POST", "/api/finance/transfers/detect"),
+  rules: () => get<Rule[]>("/api/finance/rules"),
+  createRule: (body: Partial<RuleInput> & { pattern: string; category_id: number }) =>
+    request<{ rule: Rule; applied: number }>("POST", "/api/finance/rules", { body }),
+  updateRule: (id: number, body: RuleInput) =>
+    request<Rule>("PUT", `/api/finance/rules/${id}`, { body }),
+  deleteRule: (id: number) => request<void>("DELETE", `/api/finance/rules/${id}`),
+  previewRule: (body: RuleInput) =>
+    request<{ matches: number }>("POST", "/api/finance/rules/preview", { body }),
+  recategorize: () => request<{ changed: number }>("POST", "/api/finance/rules/recategorize"),
   monthSummary: (owner: Owner) => get<MonthSummary>("/api/finance/summary/month", { owner }),
   syncStatus: () => get<SyncStatus>("/api/finance/sync/status"),
   syncNow: () => request<SyncResult>("POST", "/api/finance/sync"),

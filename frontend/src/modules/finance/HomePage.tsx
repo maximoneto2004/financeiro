@@ -17,7 +17,7 @@ export function HomePage({ owner }: { owner: Owner }) {
   const accounts = useQuery({ queryKey: ["accounts", owner], queryFn: () => api.accounts(owner) });
   const transactions = useQuery({
     queryKey: ["transactions", owner],
-    queryFn: () => api.transactions(owner),
+    queryFn: () => api.transactions({ owner, limit: 15 }),
   });
   const categories = useQuery({ queryKey: ["categories"], queryFn: api.categories });
 
@@ -93,7 +93,7 @@ export function HomePage({ owner }: { owner: Owner }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {transactions.data?.map((tx) => {
+              {transactions.data?.items.map((tx) => {
                 const category = tx.category_id ? categoryById.get(tx.category_id) : undefined;
                 return (
                   <tr key={tx.id}>

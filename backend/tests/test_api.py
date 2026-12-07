@@ -102,8 +102,8 @@ def test_summary_excludes_internal_transfers_and_card_bill(
 
 def test_transactions_owner_filter(client: TestClient, session: Session) -> None:
     _setup(session)
-    assert len(client.get("/api/finance/transactions").json()) == 7
-    pj = client.get("/api/finance/transactions", params={"owner": "PJ"}).json()
+    assert client.get("/api/finance/transactions").json()["total"] == 7
+    pj = client.get("/api/finance/transactions", params={"owner": "PJ"}).json()["items"]
     assert {t["description"] for t in pj} == {"Client", "To PF"}
     assert len(client.get("/api/finance/accounts", params={"owner": "PF"}).json()) == 2
 
