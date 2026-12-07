@@ -46,6 +46,7 @@ class Settings(BaseSettings):
 
     # Reports (phase 7): which ones run on their own, and when (local time).
     reports_dir: str = (REPO_ROOT / "data" / "reports").as_posix()
+    documents_dir: str = (REPO_ROOT / "data" / "documents").as_posix()
     reports_auto: str = "daily,weekly,monthly"
     report_daily_hour: int = 21
     report_weekly_day: str = "sun"  # mon..sun, the week ends on this day
