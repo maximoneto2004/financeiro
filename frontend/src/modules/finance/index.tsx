@@ -1,5 +1,8 @@
 import type { FrontendModule } from "../types";
+import { BudgetsPage } from "./BudgetsPage";
 import { DashboardPage } from "./DashboardPage";
+import { GoalsPage } from "./GoalsPage";
+import { RulesPage } from "./RulesPage";
 import { SyncPage } from "./SyncPage";
 import { TransactionsPage } from "./TransactionsPage";
 
@@ -19,6 +22,19 @@ export const financeModule: FrontendModule = {
       ownerFilter: true,
       render: ({ owner }) => <TransactionsPage owner={owner} />,
     },
+    {
+      route: "financas/orcamentos",
+      label: "Orçamentos",
+      ownerFilter: true,
+      render: ({ owner }) => <BudgetsPage owner={owner} />,
+    },
+    {
+      route: "financas/metas",
+      label: "Metas",
+      ownerFilter: true,
+      render: ({ owner }) => <GoalsPage owner={owner} />,
+    },
+    { route: "financas/regras", label: "Regras", render: () => <RulesPage /> },
     { route: "financas/sincronizacao", label: "Sincronização", render: () => <SyncPage /> },
   ],
 };

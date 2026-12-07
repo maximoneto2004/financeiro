@@ -176,6 +176,67 @@ export interface RecurringIncome {
 
 export type RecurringIncomeInput = Omit<RecurringIncome, "id">;
 
+export interface BudgetLine {
+  category_id: number;
+  category_name: string;
+  color: string;
+  parent_name: string | null;
+  limit_cents: number;
+  spent_cents: number;
+  share: number;
+  status: "ok" | "warning" | "over";
+  inherited_from: string | null;
+}
+
+export interface MonthlyGoalStatus {
+  month: string;
+  max_spend_cents: number | null;
+  save_target_cents: number | null;
+  spent_cents: number;
+  income_cents: number;
+  saved_cents: number;
+  spend_share: number | null;
+  save_share: number | null;
+}
+
+export interface NetWorthLevel {
+  id: number;
+  name: string;
+  target_cents: number;
+  share: number;
+  achieved_at: string | null;
+}
+
+export interface FundStatus {
+  id: number;
+  name: string;
+  color: string;
+  icon: string | null;
+  target_cents: number | null;
+  balance_cents: number;
+  share: number | null;
+}
+
+export interface GoalsOverview {
+  monthly: MonthlyGoalStatus;
+  net_worth: {
+    value_cents: number;
+    accounts_cents: number;
+    assets_cents: number;
+    level: number;
+    next_goal: NetWorthLevel | null;
+    goals: NetWorthLevel[];
+    history: [string, number][];
+  };
+  funds: FundStatus[];
+}
+
+export interface Asset {
+  id: number;
+  name: string;
+  value_cents: number;
+}
+
 export interface MonthSummary {
   month: string;
   owner: Owner;
@@ -268,6 +329,33 @@ export const api = {
     request<RecurringIncome>("PUT", `/api/finance/recurring-incomes/${id}`, { body }),
   deleteRecurringIncome: (id: number) =>
     request<void>("DELETE", `/api/finance/recurring-incomes/${id}`),
+  budgets: (owner: Owner, month?: string) =>
+    get<BudgetLine[]>("/api/finance/budgets", { owner, month }),
+  setBudget: (category_id: number, limit_cents: number, month?: string) =>
+    request<BudgetLine[]>("PUT", "/api/finance/budgets", {
+      body: { category_id, limit_cents, month },
+    }),
+  goals: (owner: Owner) => get<GoalsOverview>("/api/finance/goals", { owner }),
+  setMonthlyGoal: (body: { max_spend_cents: number | null; save_target_cents: number | null }) =>
+    request<MonthlyGoalStatus>("PUT", "/api/finance/goals/monthly", { body }),
+  createNetWorthGoal: (body: { name: string; target_cents: number }) =>
+    request<NetWorthLevel>("POST", "/api/finance/goals/net-worth", { body }),
+  updateNetWorthGoal: (id: number, body: { name: string; target_cents: number }) =>
+    request<NetWorthLevel>("PUT", `/api/finance/goals/net-worth/${id}`, { body }),
+  deleteNetWorthGoal: (id: number) => request<void>("DELETE", `/api/finance/goals/net-worth/${id}`),
+  createFund: (body: { name: string; target_cents: number | null }) =>
+    request<FundStatus>("POST", "/api/finance/funds", { body }),
+  deleteFund: (id: number) => request<void>("DELETE", `/api/finance/funds/${id}`),
+  addFundMovement: (id: number, amount_cents: number, note?: string) =>
+    request<FundStatus>("POST", `/api/finance/funds/${id}/movements`, {
+      body: { amount_cents, note },
+    }),
+  assets: () => get<Asset[]>("/api/finance/assets"),
+  createAsset: (body: { name: string; value_cents: number }) =>
+    request<Asset>("POST", "/api/finance/assets", { body }),
+  updateAsset: (id: number, body: { name: string; value_cents: number }) =>
+    request<Asset>("PUT", `/api/finance/assets/${id}`, { body }),
+  deleteAsset: (id: number) => request<void>("DELETE", `/api/finance/assets/${id}`),
   syncStatus: () => get<SyncStatus>("/api/finance/sync/status"),
   syncNow: () => request<SyncResult>("POST", "/api/finance/sync"),
 };
