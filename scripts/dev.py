@@ -43,7 +43,8 @@ def fail(message: str) -> None:
 
 
 def run(cmd: list[str], cwd: Path) -> None:
-    result = subprocess.run(cmd, cwd=cwd)
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+    result = subprocess.run(cmd, cwd=cwd, env=env)
     if result.returncode != 0:
         fail(f"Falhou: {' '.join(cmd)}")
 
@@ -162,10 +163,16 @@ def free_ports() -> None:
             fail(f"Não consegui liberar a porta {port}. Feche o processo manualmente.")
 
 
+# Force UTF-8 everywhere so accents survive Windows consoles (cp1252) and log files.
+CHILD_ENV = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+
+
 def spawn(cmd: list[str], cwd: Path) -> subprocess.Popen[bytes]:
     if IS_WINDOWS:
-        return subprocess.Popen(cmd, cwd=cwd, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
-    return subprocess.Popen(cmd, cwd=cwd, start_new_session=True)
+        return subprocess.Popen(
+            cmd, cwd=cwd, env=CHILD_ENV, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP
+        )
+    return subprocess.Popen(cmd, cwd=cwd, env=CHILD_ENV, start_new_session=True)
 
 
 def start() -> None:
