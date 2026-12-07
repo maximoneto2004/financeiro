@@ -29,6 +29,7 @@ from app.modules.finance.models import (
     Account,
     AccountType,
     CategorySource,
+    InternalStatus,
     OwnerType,
     PluggyItemState,
     Source,
@@ -39,6 +40,7 @@ from app.modules.finance.models import (
 )
 from app.modules.finance.pluggy.client import PluggyAPIError, PluggyClient
 from app.modules.finance.pluggy.schemas import PluggyAccount, PluggyItem, PluggyTransaction
+from app.modules.finance.transfers import detect_internal_transfers
 
 log = logging.getLogger(__name__)
 
@@ -253,8 +255,13 @@ class Synchronizer:
             )
             tx.category_id = match.category_id
             tx.category_source = match.source
-            if created and match.category_id == self.categorizer.internal_transfer_id:
+            if (
+                created
+                and match.category_id == self.categorizer.internal_transfer_id
+                and tx.internal_status is None
+            ):
                 tx.is_internal_transfer = True
+                tx.internal_status = InternalStatus.AUTO
         return created
 
     def _drop_vanished_pending(self, account: Account, date_from: date, seen: set[str]) -> None:
@@ -388,6 +395,9 @@ def _run(session: Session, client: PluggyClient, settings: Settings, *, force: b
     ok = [r for r in results if r.ok]
     if ok and has_demo_data(session):
         clear_demo_data(session)  # real data arrived: demo data would only get in the way
+    if ok:
+        window = clock.today() - timedelta(days=settings.sync_history_days)
+        detect_internal_transfers(session, since=window)
 
     run.items_synced = len(ok)
     run.new_transactions = sum(r.new_transactions for r in results)

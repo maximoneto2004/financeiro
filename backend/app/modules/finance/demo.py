@@ -18,7 +18,14 @@ from app.modules.finance.defaults import (
     UNCATEGORIZED,
     category_paths,
 )
-from app.modules.finance.models import Account, AccountType, OwnerType, Source, Transaction
+from app.modules.finance.models import (
+    Account,
+    AccountType,
+    InternalStatus,
+    OwnerType,
+    Source,
+    Transaction,
+)
 
 DEMO_PREFIX = "demo-"
 MONTHS_OF_HISTORY = 4
@@ -57,6 +64,7 @@ class _Ctx:
                 provider_category=provider_category,
                 source=account.source,
                 is_internal_transfer=internal,
+                internal_status=InternalStatus.AUTO if internal else None,
             )
         )
 

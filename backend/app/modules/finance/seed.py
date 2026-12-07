@@ -7,6 +7,7 @@ from app.modules import SeedOptions
 from app.modules.finance.defaults import ensure_default_categories, ensure_default_rules
 from app.modules.finance.demo import clear_demo_data, has_demo_data, seed_demo_data
 from app.modules.finance.models import Account, Category
+from app.modules.finance.transfers import detect_internal_transfers
 
 
 def seed(session: Session, options: SeedOptions) -> list[str]:
@@ -29,5 +30,6 @@ def seed(session: Session, options: SeedOptions) -> list[str]:
         lines.append("Finanças: já existem contas reais; demonstração não criada")
     else:
         count = seed_demo_data(session)
+        detect_internal_transfers(session)
         lines.append(f"Finanças: {count} transações fictícias criadas")
     return lines

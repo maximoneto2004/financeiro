@@ -75,6 +75,14 @@ class CategorySource(enum.StrEnum):
     DEFAULT = "default"
 
 
+class InternalStatus(enum.StrEnum):
+    """How a transaction got (or lost) its internal-transfer mark."""
+
+    AUTO = "auto"  # detected by the heuristic or the provider category; awaiting review
+    CONFIRMED = "confirmed"  # the user confirmed it
+    REJECTED = "rejected"  # the user undid it; never auto-marked again
+
+
 class SyncStatus(enum.StrEnum):
     RUNNING = "running"
     SUCCESS = "success"
@@ -134,6 +142,12 @@ class Transaction(Base):
     provider_category: Mapped[str | None] = mapped_column(String(100))
     source: Mapped[Source] = mapped_column(_enum(Source, "transaction_source"))
     is_internal_transfer: Mapped[bool] = mapped_column(Boolean, default=False)
+    internal_status: Mapped[InternalStatus | None] = mapped_column(
+        _enum(InternalStatus, "internal_status")
+    )
+    transfer_pair_id: Mapped[int | None] = mapped_column(
+        ForeignKey("transactions.id", ondelete="SET NULL")
+    )
     status: Mapped[TransactionStatus] = mapped_column(
         _enum(TransactionStatus, "transaction_status"), default=TransactionStatus.POSTED
     )
