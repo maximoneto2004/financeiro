@@ -257,12 +257,26 @@ _EVERYDAY = (
     (re.compile(r"\b(ifood|ifd)\b"), "ifood", "iFood"),
     (re.compile(r"\buber\b"), "uber", "Uber"),
     (re.compile(r"\b99\s*(app|pop|tecnologia|taxi)"), "99", "99"),
-    (re.compile(r"\brappi\b"), "rappi", "Rappi"),
+    (re.compile(r"rappi"), "rappi", "Rappi"),
     (re.compile(r"\bmercado\s*livre|\bmercadolivre"), "mercadolivre", "Mercado Livre"),
     (re.compile(r"\bshopee\b"), "shopee", "Shopee"),
     (re.compile(r"\b(aliexpress|alibaba)\b"), "aliexpress", "AliExpress"),
     (re.compile(r"\bshein\b"), "shein", "Shein"),
 )
+
+
+_COMPANY_SUFFIX = {"ltda", "sa", "s a", "me", "eireli", "epp", "mei", "cia", "n", "s"}
+
+
+def tidy_company(name: str) -> str:
+    """ "PAY2ALL INSTITUICAO DE PAGAMENTO LTDA." -> "Pay2all Instituicao De Pagamento"."""
+    words = re.sub(r"[.,]", " ", name).split()
+    while len(words) > 1 and (_plain(words[-1]) in _COMPANY_SUFFIX or len(words[-1]) == 1):
+        words.pop()
+    if len(words) > 1 and _plain(" ".join(words[-2:])) == "s a":
+        words = words[:-2]
+    text = " ".join(words)
+    return (text.title() if text.isupper() or text.islower() else text)[:40]
 
 
 def _merchant(description: str) -> tuple[str, str, bool]:
@@ -274,12 +288,21 @@ def _merchant(description: str) -> tuple[str, str, bool]:
     known = brand(description)
     if known:
         return known[0], known[1], False
+    owners = get_settings().owner_name_list
     found = counterparty(description)
     if found:
         name, person = found
-        return f"cp:{_plain(name)}", short_person(name) if person else name, person
+        if owners and is_own_name(name, owners):
+            return "own", "Você mesmo (outra conta)", True
+        return f"cp:{_plain(name)}", short_person(name) if person else tidy_company(name), person
+    bare = tidy_company(_DOC.sub(" ", description))
+    if owners and is_own_name(bare, owners):
+        return "own", "Você mesmo (outra conta)", True
+    if looks_like_person(bare):
+        return f"cp:{_plain(bare)}", short_person(bare), True
     key = merchant_key(re.sub(r"[.\-/]", " ", description))
-    return key or description.lower(), _pretty(re.sub(r"\.com\b", "", description)), False
+    pretty = tidy_company(_pretty(re.sub(r"\.com\b", "", description)))
+    return key or description.lower(), pretty, False
 
 
 def analyze(session: Session, owner: OwnerFilter, year: int, month: int, today: date) -> Analysis:
