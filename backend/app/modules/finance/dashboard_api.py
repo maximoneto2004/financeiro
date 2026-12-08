@@ -12,6 +12,7 @@ from sqlalchemy import select
 
 from app import clock
 from app.api.deps import OwnerFilter, SessionDep
+from app.modules.finance.analysis import Analysis, analyze
 from app.modules.finance.fx import usd_brl
 from app.modules.finance.insights import (
     CategoryTotal,
@@ -132,6 +133,17 @@ def dashboard(
         incomes=incomes,
         fx=FxOut(rate=rate.value, quoted_on=rate.quoted_on, stale=rate.stale) if rate else None,
     )
+
+
+@router.get("/analysis", response_model=Analysis)
+def analysis(
+    session: SessionDep,
+    owner: OwnerFilter = OwnerFilter.ALL,
+    month: str | None = Query(None, pattern=r"^\d{4}-\d{2}$"),
+) -> Analysis:
+    """Every account together (no internal transfers): donuts, flow, calendar, patterns."""
+    year, mon = parse_month(month)
+    return analyze(session, owner, year, mon, clock.today())
 
 
 def _has_usd_income(session: SessionDep) -> bool:

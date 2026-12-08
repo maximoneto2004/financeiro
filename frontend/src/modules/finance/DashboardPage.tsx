@@ -13,7 +13,34 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Badge, Button, Card, Empty, StatCard } from "../../components/ui";
+import {
+  Donut,
+  FlowChart,
+  SpendingCalendar,
+  type FlowLink,
+  type FlowNode,
+} from "../../components/charts";
+import {
+  Badge,
+  Button,
+  Collapsible,
+  Empty,
+  ExpandableRow,
+  StatCard,
+  Tabs,
+  type TabItem,
+} from "../../components/ui";
+import {
+  AXIS,
+  GRID,
+  OTHERS,
+  PALETTE,
+  SURFACE,
+  foldSlices,
+  type DonutSlice,
+} from "../../lib/chartTheme";
+import { toISODate } from "../../lib/dates";
+import { usePersistentState } from "../../lib/storage";
 import {
   formatBRL,
   formatCompactBRL,
@@ -24,13 +51,10 @@ import {
   percentChange,
 } from "../../lib/format";
 import { RecurringIncomeEditor } from "./RecurringIncomeEditor";
-import { api, type Dashboard, type Owner } from "./api";
+import { api, type Analysis, type Dashboard, type Insight, type Owner, type Slice } from "./api";
 
-// Reference categorical palette (validated): slot 1 blue, slot 2 orange.
-const SERIES_1 = "#257de0";
-const SERIES_2 = "#f47230";
-const GRID = "#e2e8f0";
-const AXIS = "#64748b";
+const SERIES_1 = PALETTE[0];
+const SERIES_2 = PALETTE[1];
 
 const legendText = (value: string) => <span style={{ color: "#334155" }}>{value}</span>;
 
@@ -65,101 +89,641 @@ function Change({
   );
 }
 
+type TabKey = "resumo" | "entradas" | "gastos" | "padroes" | "previsao";
+
+const TABS: TabItem<TabKey>[] = [
+  { key: "resumo", label: "Resumo" },
+  { key: "entradas", label: "Entradas" },
+  { key: "gastos", label: "Gastos" },
+  { key: "padroes", label: "Padrões" },
+  { key: "previsao", label: "Previsão" },
+];
+
 export function DashboardPage({ owner }: { owner: Owner }) {
   const [month, setMonth] = useState(currentMonth);
+  const [tab, setTab] = usePersistentState<TabKey>("finance:dashboard-tab", "resumo");
   const [editingIncome, setEditingIncome] = useState(false);
   const dashboard = useQuery({
     queryKey: ["dashboard", owner, month],
     queryFn: () => api.dashboard(owner, month),
   });
+  const analysis = useQuery({
+    queryKey: ["analysis", owner, month],
+    queryFn: () => api.analysis(owner, month),
+  });
   const data = dashboard.data;
+  const a = analysis.data;
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-2">
-        <Button
-          variant="ghost"
-          onClick={() => setMonth(addMonths(month, -1))}
-          aria-label="Mês anterior"
-        >
-          ‹
-        </Button>
-        <span className="min-w-40 text-center font-medium">{formatMonth(month)}</span>
-        <Button
-          variant="ghost"
-          onClick={() => setMonth(addMonths(month, 1))}
-          disabled={month >= currentMonth()}
-          aria-label="Próximo mês"
-        >
-          ›
-        </Button>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            onClick={() => setMonth(addMonths(month, -1))}
+            aria-label="Mês anterior"
+          >
+            ‹
+          </Button>
+          <span className="min-w-40 text-center font-medium">{formatMonth(month)}</span>
+          <Button
+            variant="ghost"
+            onClick={() => setMonth(addMonths(month, 1))}
+            disabled={month >= currentMonth()}
+            aria-label="Próximo mês"
+          >
+            ›
+          </Button>
+        </div>
+        <p className="text-xs text-slate-500">
+          Todas as contas juntas, sem o dinheiro que você move entre contas suas nem pagamento de
+          fatura.
+        </p>
       </div>
 
-      {!data ? (
-        <Empty>{dashboard.isError ? "Não consegui carregar o painel." : "Carregando…"}</Empty>
+      <Tabs tabs={TABS} value={tab} onChange={setTab} />
+
+      {!data || !a ? (
+        <Empty>
+          {dashboard.isError || analysis.isError
+            ? "Não consegui carregar o painel."
+            : "Carregando…"}
+        </Empty>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              label="Gastos do mês"
-              value={formatBRL(data.current.expense_cents)}
-              tone="text-rose-700"
-              hint={
-                <Change
-                  current={data.current.expense_cents}
-                  previous={data.previous.expense_cents}
-                />
-              }
-            />
-            <StatCard
-              label="Entradas"
-              value={formatBRL(data.current.income_cents)}
-              tone="text-emerald-700"
-              hint={
-                <Change
-                  current={data.current.income_cents}
-                  previous={data.previous.income_cents}
-                  invert
-                />
-              }
-            />
-            <StatCard
-              label="Saldo do mês"
-              value={formatBRL(data.current.income_cents - data.current.expense_cents)}
-              hint="entradas menos gastos"
-            />
-            <StatCard
-              label={data.forecast.is_current_month ? "Previsão de fechamento" : "Fechamento"}
-              value={formatBRL(data.forecast.projected_balance_cents)}
-              tone={data.forecast.projected_balance_cents < 0 ? "text-rose-700" : "text-slate-900"}
-              hint={
-                data.forecast.is_current_month
-                  ? `gasto previsto ${formatBRL(data.forecast.projected_expense_cents)}`
-                  : "mês encerrado"
-              }
-            />
-          </div>
-
-          <div className="grid gap-6 lg:grid-cols-3">
-            <ForecastCard data={data} />
-            <div className="space-y-6">
+          {tab === "resumo" && <SummaryTab data={data} a={a} />}
+          {tab === "entradas" && (
+            <IncomeTab data={data} a={a} onEditIncome={() => setEditingIncome(!editingIncome)} />
+          )}
+          {tab === "gastos" && <ExpensesTab data={data} a={a} />}
+          {tab === "padroes" && <PatternsTab a={a} />}
+          {tab === "previsao" && (
+            <div className="grid gap-5 lg:grid-cols-3">
+              <ForecastCard data={data} />
               <IncomeCard data={data} onEdit={() => setEditingIncome(!editingIncome)} />
-              <DeliveryCard data={data} />
             </div>
-          </div>
+          )}
           {editingIncome && <RecurringIncomeEditor onClose={() => setEditingIncome(false)} />}
-
-          <div className="grid gap-6 lg:grid-cols-2">
-            <CategoryCard data={data} />
-            <EvolutionCard data={data} />
-          </div>
-
-          <div className="grid gap-6 lg:grid-cols-3">
-            <OwnerCard data={data} />
-            <TopExpensesCard data={data} />
-          </div>
         </>
       )}
+    </div>
+  );
+}
+
+// ---- Resumo --------------------------------------------------------------------------------
+
+function StatRow({ data, a }: { data: Dashboard; a: Analysis }) {
+  const balance = a.income_cents - a.expense_cents;
+  return (
+    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <StatCard
+        label="Entradas"
+        value={formatBRL(a.income_cents)}
+        tone="text-emerald-700"
+        hint={<Change current={a.income_cents} previous={a.previous_income_cents} invert />}
+      />
+      <StatCard
+        label="Gastos"
+        value={formatBRL(a.expense_cents)}
+        tone="text-rose-700"
+        hint={<Change current={a.expense_cents} previous={a.previous_expense_cents} />}
+      />
+      <StatCard
+        label="Sobrou"
+        value={formatBRL(balance)}
+        tone={balance < 0 ? "text-rose-700" : "text-slate-900"}
+        hint={
+          a.savings_rate !== null
+            ? `${Math.round(a.savings_rate * 100)}% do que entrou`
+            : "sem entradas no mês"
+        }
+      />
+      <StatCard
+        label={data.forecast.is_current_month ? "Previsão de fechamento" : "Fechamento"}
+        value={formatBRL(data.forecast.projected_balance_cents)}
+        tone={data.forecast.projected_balance_cents < 0 ? "text-rose-700" : "text-slate-900"}
+        hint={
+          data.forecast.is_current_month
+            ? `gasto previsto ${formatBRL(data.forecast.projected_expense_cents)}`
+            : "mês encerrado"
+        }
+      />
+    </div>
+  );
+}
+
+const TONE_ICON: Record<Insight["tone"], { icon: string; className: string }> = {
+  good: { icon: "▲", className: "text-emerald-700" },
+  bad: { icon: "▼", className: "text-rose-700" },
+  neutral: { icon: "●", className: "text-slate-400" },
+};
+
+function SummaryTab({ data, a }: { data: Dashboard; a: Analysis }) {
+  const flow = buildFlow(a);
+  return (
+    <div className="space-y-5">
+      <StatRow data={data} a={a} />
+      <Collapsible
+        id="finance:insights"
+        title="O que chama atenção"
+        summary={`${a.insights.length} observações`}
+      >
+        {a.insights.length === 0 ? (
+          <Empty>Sem observações para este mês ainda.</Empty>
+        ) : (
+          <ul className="space-y-2 text-sm">
+            {a.insights.map((insight) => (
+              <li key={insight.text} className="flex gap-2">
+                <span className={`text-xs leading-5 ${TONE_ICON[insight.tone].className}`}>
+                  {TONE_ICON[insight.tone].icon}
+                </span>
+                {insight.text}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Collapsible>
+      <Collapsible
+        id="finance:flow"
+        title="De onde veio e para onde foi"
+        summary={`${formatBRL(a.income_cents)} → ${formatBRL(a.expense_cents)}`}
+      >
+        {flow ? (
+          <FlowChart
+            nodes={flow.nodes}
+            links={flow.links}
+            ariaLabel="Fluxo das entradas para as categorias de gasto"
+          />
+        ) : (
+          <Empty>Sem movimento neste mês.</Empty>
+        )}
+      </Collapsible>
+      <div className="grid gap-5 lg:grid-cols-3">
+        <EvolutionCard data={data} />
+        <div className="space-y-5">
+          <OwnerCard data={data} />
+          <DeliveryCard data={data} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** income sources -> "Entradas" -> top categories (+ "Sobrou"). */
+function buildFlow(a: Analysis): { nodes: FlowNode[]; links: FlowLink[] } | null {
+  if (!a.income_cents && !a.expense_cents) return null;
+  const nodes: FlowNode[] = [];
+  const links: FlowLink[] = [];
+  const sources = a.income_sources.filter((s) => s.cents > 0);
+  sources.forEach((s) => nodes.push({ name: s.label, color: s.color }));
+  if (a.expense_cents > a.income_cents) {
+    nodes.push({ name: "Saldo de antes", color: "#94a3b8" });
+  }
+  const hub = nodes.length;
+  nodes.push({ name: "Entradas", color: "#475569" });
+  sources.forEach((s, i) => links.push({ source: i, target: hub, value: s.cents }));
+  if (a.expense_cents > a.income_cents) {
+    links.push({ source: hub - 1, target: hub, value: a.expense_cents - a.income_cents });
+  }
+  const shown = a.expenses.slice(0, 6);
+  const rest = a.expenses.slice(6).reduce((sum, e) => sum + e.cents, 0);
+  for (const e of shown) {
+    nodes.push({ name: e.label, color: e.color });
+    links.push({ source: hub, target: nodes.length - 1, value: e.cents });
+  }
+  if (rest > 0) {
+    nodes.push({ name: "Outras", color: OTHERS });
+    links.push({ source: hub, target: nodes.length - 1, value: rest });
+  }
+  if (a.income_cents > a.expense_cents) {
+    nodes.push({ name: "Sobrou", color: "#008a17" });
+    links.push({ source: hub, target: nodes.length - 1, value: a.income_cents - a.expense_cents });
+  }
+  return links.length ? { nodes, links } : null;
+}
+
+// ---- Entradas ------------------------------------------------------------------------------
+
+const PIX = "Pix recebidos";
+
+function IncomeTab({
+  data,
+  a,
+  onEditIncome,
+}: {
+  data: Dashboard;
+  a: Analysis;
+  onEditIncome: () => void;
+}) {
+  const [hidePix, setHidePix] = usePersistentState("finance:hide-pix", false);
+  const pix = a.income_sources.find((s) => s.label === PIX);
+  const sources = a.income_sources.filter((s) => !(hidePix && s.label === PIX));
+  const total = sources.reduce((sum, s) => sum + s.cents, 0);
+  const maxPayer = Math.max(1, ...a.payers.map((p) => p.cents));
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-5 lg:grid-cols-5">
+        <Collapsible
+          id="finance:income-sources"
+          title="De onde veio o dinheiro"
+          summary={formatBRL(total)}
+          className="lg:col-span-3"
+          action={
+            pix && (
+              <label className="flex items-center gap-2 text-xs text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={hidePix}
+                  onChange={(e) => setHidePix(e.target.checked)}
+                />
+                Esconder Pix recebidos
+              </label>
+            )
+          }
+        >
+          <Donut
+            slices={sources.map((s) => ({
+              key: s.key,
+              label: s.label,
+              color: s.color,
+              cents: s.cents,
+            }))}
+            centerLabel={hidePix ? "Entradas sem Pix" : "Entradas"}
+            emptyText="Nenhuma entrada neste mês."
+          />
+          {hidePix && pix && (
+            <p className="mt-3 text-xs text-slate-500">
+              {formatBRL(pix.cents)} de Pix recebidos ficaram de fora ({pix.count} Pix).
+            </p>
+          )}
+        </Collapsible>
+        <Collapsible
+          id="finance:payers"
+          title="Quem mandou"
+          summary={`${a.payers.length} origens`}
+          className="lg:col-span-2"
+        >
+          {a.payers.length === 0 ? (
+            <Empty>Nenhuma entrada neste mês.</Empty>
+          ) : (
+            <ul className="space-y-2.5 text-sm">
+              {a.payers.map((p) => (
+                <li key={p.key}>
+                  <div className="flex justify-between gap-2">
+                    <span className="truncate">{p.label}</span>
+                    <span className="tabular-nums">{formatBRL(p.cents)}</span>
+                  </div>
+                  <div className="mt-1 h-1.5 rounded-full bg-slate-100">
+                    <div
+                      className="h-1.5 rounded-full"
+                      style={{ width: `${(p.cents / maxPayer) * 100}%`, backgroundColor: p.color }}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Collapsible>
+      </div>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <AccountsCard a={a} />
+        <IncomeCard data={data} onEdit={onEditIncome} />
+      </div>
+    </div>
+  );
+}
+
+function AccountsCard({ a }: { a: Analysis }) {
+  const max = Math.max(1, ...a.accounts.flatMap((x) => [x.income_cents, x.expense_cents]));
+  return (
+    <Collapsible id="finance:accounts" title="Por conta" summary={`${a.accounts.length} contas`}>
+      {a.accounts.length === 0 ? (
+        <Empty>Sem movimento neste mês.</Empty>
+      ) : (
+        <ul className="space-y-3 text-sm">
+          {a.accounts.map((acc) => (
+            <li key={acc.label}>
+              <p className="font-medium">{acc.label}</p>
+              <div className="mt-1 grid grid-cols-[4.5rem_1fr_6rem] items-center gap-2 text-xs">
+                <span className="text-slate-500">entrou</span>
+                <div className="h-2 rounded-full bg-slate-100">
+                  <div
+                    className="h-2 rounded-full"
+                    style={{
+                      width: `${(acc.income_cents / max) * 100}%`,
+                      backgroundColor: PALETTE[0],
+                    }}
+                  />
+                </div>
+                <span className="text-right tabular-nums">{formatBRL(acc.income_cents)}</span>
+                <span className="text-slate-500">saiu</span>
+                <div className="h-2 rounded-full bg-slate-100">
+                  <div
+                    className="h-2 rounded-full"
+                    style={{
+                      width: `${(acc.expense_cents / max) * 100}%`,
+                      backgroundColor: PALETTE[1],
+                    }}
+                  />
+                </div>
+                <span className="text-right tabular-nums">{formatBRL(acc.expense_cents)}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Collapsible>
+  );
+}
+
+// ---- Gastos --------------------------------------------------------------------------------
+
+function childSlices(parent: Slice): DonutSlice[] {
+  const order = [...parent.children].map((c) => c.label).sort((x, y) => x.localeCompare(y));
+  return parent.children.map((c) => ({
+    key: c.key,
+    label: c.label,
+    color: PALETTE[order.indexOf(c.label) % PALETTE.length],
+    cents: c.cents,
+  }));
+}
+
+function ExpensesTab({ data, a }: { data: Dashboard; a: Analysis }) {
+  const [drill, setDrill] = useState<string | null>(null);
+  const parent = a.expenses.find((e) => e.key === drill) ?? null;
+  const slices = parent
+    ? childSlices(parent)
+    : foldSlices(
+        a.expenses.map((e) => ({ key: e.key, label: e.label, color: e.color, cents: e.cents })),
+      );
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-5 lg:grid-cols-5">
+        <Collapsible
+          id="finance:expense-donut"
+          title={
+            parent ? (
+              <span>
+                <button
+                  type="button"
+                  className="text-teal-700 hover:underline"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDrill(null);
+                  }}
+                >
+                  Gastos
+                </button>{" "}
+                › {parent.label}
+              </span>
+            ) : (
+              "Para onde foi"
+            )
+          }
+          summary={formatBRL(parent ? parent.cents : a.expense_cents)}
+          className="lg:col-span-3"
+        >
+          <Donut
+            slices={slices}
+            centerLabel={parent ? parent.label : "Gastos"}
+            onSelect={parent ? undefined : (key) => setDrill(key)}
+            selectable={(key) => key !== "__others"}
+            emptyText="Sem gastos neste mês."
+          />
+          {!parent && a.expenses.length > 0 && (
+            <p className="mt-3 text-xs text-slate-500">
+              Clique numa categoria para ver as subcategorias.
+            </p>
+          )}
+        </Collapsible>
+        <Collapsible
+          id="finance:merchants"
+          title="Onde você mais gastou"
+          summary={a.merchants[0]?.name}
+          className="lg:col-span-2"
+        >
+          <MerchantList a={a} />
+        </Collapsible>
+      </div>
+      <Collapsible
+        id="finance:categories-vs"
+        title="Categorias × mês anterior"
+        summary={<Change current={a.expense_cents} previous={a.previous_expense_cents} />}
+      >
+        <CategoryRows a={a} />
+      </Collapsible>
+      <div className="grid gap-5 lg:grid-cols-3">
+        <TopExpensesCard data={data} />
+        <DeliveryCard data={data} />
+      </div>
+    </div>
+  );
+}
+
+function Delta({ current, previous }: { current: number; previous: number }) {
+  const diff = current - previous;
+  if (!previous && !current) return null;
+  if (!previous) return <span className="text-xs text-slate-500">novo</span>;
+  if (Math.abs(diff) < 100) return <span className="text-xs text-slate-400">igual</span>;
+  return (
+    <span className={`text-xs tabular-nums ${diff > 0 ? "text-rose-700" : "text-emerald-700"}`}>
+      {diff > 0 ? "▲" : "▼"} {formatBRL(Math.abs(diff))}
+    </span>
+  );
+}
+
+function CategoryRows({ a }: { a: Analysis }) {
+  if (a.expenses.length === 0) return <Empty>Sem gastos neste mês.</Empty>;
+  const max = Math.max(1, ...a.expenses.map((e) => Math.max(e.cents, e.previous_cents)));
+  return (
+    <div className="divide-y divide-slate-100 text-sm">
+      {a.expenses.map((e) => (
+        <ExpandableRow
+          key={e.key}
+          header={
+            <div>
+              <div className="flex items-center gap-2">
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: e.color }}
+                />
+                <span className="min-w-0 flex-1 truncate">{e.label}</span>
+                <Delta current={e.cents} previous={e.previous_cents} />
+                <span className="w-24 text-right tabular-nums">{formatBRL(e.cents)}</span>
+              </div>
+              <div className="mt-1.5 ml-4.5 space-y-0.5">
+                <div className="h-1.5 rounded-full bg-slate-100">
+                  <div
+                    className="h-1.5 rounded-full"
+                    style={{ width: `${(e.cents / max) * 100}%`, backgroundColor: PALETTE[0] }}
+                  />
+                </div>
+                <div className="h-1 rounded-full">
+                  <div
+                    className="h-1 rounded-full bg-slate-300"
+                    style={{ width: `${(e.previous_cents / max) * 100}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+          }
+        >
+          {e.children.length > 0 && (
+            <ul className="space-y-1 text-slate-600">
+              {e.children.map((c) => (
+                <li key={c.key} className="flex justify-between gap-2">
+                  <span>
+                    {c.label} <span className="text-xs text-slate-400">· {c.count}x</span>
+                  </span>
+                  <span className="tabular-nums">{formatBRL(c.cents)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </ExpandableRow>
+      ))}
+      <p className="flex gap-4 pt-3 text-xs text-slate-500">
+        <span className="flex items-center gap-1.5">
+          <span className="h-1.5 w-4 rounded" style={{ backgroundColor: PALETTE[0] }} /> este mês
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-1 w-4 rounded bg-slate-300" /> mês anterior
+        </span>
+      </p>
+    </div>
+  );
+}
+
+function MerchantList({ a }: { a: Analysis }) {
+  if (a.merchants.length === 0) return <Empty>Sem gastos neste mês.</Empty>;
+  return (
+    <ul className="divide-y divide-slate-100 text-sm">
+      {a.merchants.slice(0, 10).map((m) => (
+        <li key={m.key} className="flex items-center gap-2 py-1.5">
+          <span className="min-w-0 flex-1 truncate">
+            {m.name}
+            {m.new && (
+              <span className="ml-2 align-middle">
+                <Badge tone="blue">novo</Badge>
+              </span>
+            )}
+          </span>
+          <span className="text-xs text-slate-400">{m.count}x</span>
+          <span className="w-24 text-right tabular-nums">{formatBRL(m.cents)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ---- Padrões -------------------------------------------------------------------------------
+
+function PatternsTab({ a }: { a: Analysis }) {
+  const today = toISODate(new Date());
+  const heaviest = [...a.weekdays].sort((x, y) => y.average_cents - x.average_cents)[0];
+  const weekdayRows = a.weekdays.map((w) => ({
+    label: w.label.slice(0, 3),
+    value: w.average_cents,
+  }));
+  const trendRows = a.trend_months.map((m, i) => {
+    const row: Record<string, string | number> = { month: formatShortMonth(m) };
+    for (const s of a.trend) row[s.name] = s.values[i];
+    return row;
+  });
+  const spentDays = a.days.filter((d) => d.expense_cents > 0 && d.day <= today).length;
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Collapsible
+          id="finance:calendar"
+          title="Calendário de gastos"
+          summary={`${spentDays} dias com gasto`}
+        >
+          <SpendingCalendar days={a.days} today={today} />
+        </Collapsible>
+        <Collapsible
+          id="finance:weekday"
+          title="Quanto você gasta em cada dia da semana"
+          summary={heaviest?.average_cents ? `mais: ${heaviest.label}` : undefined}
+        >
+          <p className="mb-3 text-xs text-slate-500">Média por dia nas últimas 12 semanas.</p>
+          <div className="h-60" role="img" aria-label="Gasto médio por dia da semana">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={weekdayRows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+                <CartesianGrid stroke={GRID} vertical={false} />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fill: AXIS, fontSize: 12 }}
+                  tickLine={false}
+                  axisLine={{ stroke: GRID }}
+                />
+                <YAxis
+                  tickFormatter={formatCompactBRL}
+                  tick={{ fill: AXIS, fontSize: 12 }}
+                  tickLine={false}
+                  axisLine={false}
+                  width={56}
+                />
+                <Tooltip
+                  formatter={(value) => [formatBRL(Number(value)), "média"]}
+                  cursor={{ fill: "#f1f5f9" }}
+                />
+                <Bar
+                  dataKey="value"
+                  fill={PALETTE[0]}
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={36}
+                  isAnimationActive={false}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Collapsible>
+      </div>
+      <Collapsible
+        id="finance:trend"
+        title="Categorias nos últimos 6 meses"
+        summary={`${a.trend.length} categorias`}
+      >
+        <div className="h-80" role="img" aria-label="Gastos por categoria nos últimos 6 meses">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={trendRows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+              <CartesianGrid stroke={GRID} vertical={false} />
+              <XAxis
+                dataKey="month"
+                tick={{ fill: AXIS, fontSize: 12 }}
+                tickLine={false}
+                axisLine={{ stroke: GRID }}
+              />
+              <YAxis
+                tickFormatter={formatCompactBRL}
+                tick={{ fill: AXIS, fontSize: 12 }}
+                tickLine={false}
+                axisLine={false}
+                width={56}
+              />
+              <Tooltip
+                formatter={(value) => formatBRL(Number(value))}
+                cursor={{ fill: "#f1f5f9" }}
+              />
+              <Legend formatter={legendText} />
+              {a.trend.map((s, i) => (
+                <Bar
+                  key={s.key}
+                  dataKey={s.name}
+                  stackId="month"
+                  fill={s.color}
+                  stroke={SURFACE}
+                  strokeWidth={1}
+                  maxBarSize={48}
+                  isAnimationActive={false}
+                  radius={i === a.trend.length - 1 ? [4, 4, 0, 0] : undefined}
+                />
+              ))}
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </Collapsible>
     </div>
   );
 }
@@ -172,7 +736,12 @@ function ForecastCard({ data }: { data: Dashboard }) {
     previsto: p.projected_cents,
   }));
   return (
-    <Card title="Como o mês vai fechar" className="lg:col-span-2">
+    <Collapsible
+      id="finance:forecast"
+      title="Como o mês vai fechar"
+      summary={formatBRL(f.projected_balance_cents)}
+      className="lg:col-span-2"
+    >
       {f.is_current_month ? (
         <p className="mb-4 text-sm text-slate-600">
           Dia {f.days_elapsed} de {f.days_in_month}. Você gastou{" "}
@@ -235,14 +804,16 @@ function ForecastCard({ data }: { data: Dashboard }) {
           </LineChart>
         </ResponsiveContainer>
       </div>
-    </Card>
+    </Collapsible>
   );
 }
 
 function IncomeCard({ data, onEdit }: { data: Dashboard; onEdit: () => void }) {
   return (
-    <Card
+    <Collapsible
+      id="finance:recurring-income"
       title="Renda recorrente"
+      summary={data.incomes.length ? `${data.incomes.length} cadastrada(s)` : "não configurada"}
       action={
         <Button variant="ghost" onClick={onEdit}>
           Configurar
@@ -295,7 +866,7 @@ function IncomeCard({ data, onEdit }: { data: Dashboard; onEdit: () => void }) {
           {data.fx.stale && " (sem conexão, usando a última cotação salva)"}
         </p>
       )}
-    </Card>
+    </Collapsible>
   );
 }
 
@@ -307,7 +878,7 @@ function DeliveryCard({ data }: { data: Dashboard }) {
   const over = d.limit_cents !== null && d.spent_cents > d.limit_cents;
   const near = share !== null && share >= 80 && !over;
   return (
-    <Card title="Delivery (iFood)">
+    <Collapsible id="finance:delivery" title="Delivery (iFood)" summary={formatBRL(d.spent_cents)}>
       <p className={`text-2xl font-semibold tabular-nums ${over ? "text-rose-700" : ""}`}>
         {formatBRL(d.spent_cents)}
       </p>
@@ -333,55 +904,7 @@ function DeliveryCard({ data }: { data: Dashboard }) {
       ) : (
         <p className="mt-2 text-xs text-slate-500">Defina um limite mensal em Orçamentos.</p>
       )}
-    </Card>
-  );
-}
-
-function CategoryCard({ data }: { data: Dashboard }) {
-  const max = Math.max(
-    1,
-    ...data.by_category.map((c) => Math.max(c.amount_cents, c.previous_cents)),
-  );
-  return (
-    <Card title="Gastos por categoria">
-      {data.by_category.length === 0 ? (
-        <Empty>Sem gastos neste mês.</Empty>
-      ) : (
-        <ul className="space-y-3 text-sm">
-          {data.by_category.slice(0, 10).map((c) => (
-            <li key={c.category_id} title={`Mês anterior: ${formatBRL(c.previous_cents)}`}>
-              <div className="flex justify-between">
-                <span className="flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: c.color }} />
-                  {c.name}
-                </span>
-                <span className="tabular-nums">{formatBRL(c.amount_cents)}</span>
-              </div>
-              <div className="mt-1 h-2 rounded bg-slate-100">
-                <div
-                  className="h-2 rounded"
-                  style={{ width: `${(c.amount_cents / max) * 100}%`, backgroundColor: SERIES_1 }}
-                />
-              </div>
-              <div className="mt-0.5 h-1 rounded bg-transparent">
-                <div
-                  className="h-1 rounded bg-slate-300"
-                  style={{ width: `${(c.previous_cents / max) * 100}%` }}
-                />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="mt-3 flex gap-4 text-xs text-slate-500">
-        <span className="flex items-center gap-1.5">
-          <span className="h-2 w-4 rounded" style={{ backgroundColor: SERIES_1 }} /> este mês
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-1 w-4 rounded bg-slate-300" /> mês anterior
-        </span>
-      </p>
-    </Card>
+    </Collapsible>
   );
 }
 
@@ -392,7 +915,11 @@ function EvolutionCard({ data }: { data: Dashboard }) {
     Gastos: m.expense_cents,
   }));
   return (
-    <Card title="Entradas × gastos nos últimos 12 meses">
+    <Collapsible
+      id="finance:evolution"
+      title="Entradas × gastos nos últimos 12 meses"
+      className="lg:col-span-2"
+    >
       <div className="h-72" role="img" aria-label="Entradas e gastos por mês">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={2}>
@@ -417,13 +944,13 @@ function EvolutionCard({ data }: { data: Dashboard }) {
           </BarChart>
         </ResponsiveContainer>
       </div>
-    </Card>
+    </Collapsible>
   );
 }
 
 function OwnerCard({ data }: { data: Dashboard }) {
   return (
-    <Card title="PF × PJ no mês">
+    <Collapsible id="finance:owner" title="PF × PJ no mês">
       <div className="grid grid-cols-2 gap-4 text-sm">
         {data.by_owner.map((o) => (
           <div key={o.owner} className="rounded-lg bg-slate-50 p-3">
@@ -436,13 +963,18 @@ function OwnerCard({ data }: { data: Dashboard }) {
           </div>
         ))}
       </div>
-    </Card>
+    </Collapsible>
   );
 }
 
 function TopExpensesCard({ data }: { data: Dashboard }) {
   return (
-    <Card title="Maiores gastos do mês" className="lg:col-span-2">
+    <Collapsible
+      id="finance:top-expenses"
+      title="Maiores gastos do mês"
+      summary={data.top_expenses[0] ? formatBRL(data.top_expenses[0].amount_cents) : undefined}
+      className="lg:col-span-2"
+    >
       {data.top_expenses.length === 0 ? (
         <Empty>Sem gastos neste mês.</Empty>
       ) : (
@@ -458,6 +990,6 @@ function TopExpensesCard({ data }: { data: Dashboard }) {
           ))}
         </ul>
       )}
-    </Card>
+    </Collapsible>
   );
 }

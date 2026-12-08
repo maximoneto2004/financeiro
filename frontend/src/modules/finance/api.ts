@@ -167,6 +167,76 @@ export interface Dashboard {
   fx: { rate: string; quoted_on: string; stale: boolean } | null;
 }
 
+export interface Slice {
+  key: string;
+  label: string;
+  color: string;
+  cents: number;
+  count: number;
+  previous_cents: number;
+  children: Slice[];
+}
+
+export interface DayTotal {
+  day: string;
+  expense_cents: number;
+  income_cents: number;
+  count: number;
+}
+
+export interface WeekdayTotal {
+  weekday: number;
+  label: string;
+  average_cents: number;
+  share: number;
+}
+
+export interface Merchant {
+  key: string;
+  name: string;
+  cents: number;
+  count: number;
+  previous_cents: number;
+  new: boolean;
+}
+
+export interface TrendSeries {
+  key: string;
+  name: string;
+  color: string;
+  values: number[];
+}
+
+export interface AccountTotal {
+  label: string;
+  income_cents: number;
+  expense_cents: number;
+}
+
+export interface Insight {
+  tone: "good" | "bad" | "neutral";
+  text: string;
+}
+
+export interface Analysis {
+  month: string;
+  income_cents: number;
+  expense_cents: number;
+  previous_income_cents: number;
+  previous_expense_cents: number;
+  savings_rate: number | null;
+  income_sources: Slice[];
+  payers: Slice[];
+  expenses: Slice[];
+  accounts: AccountTotal[];
+  days: DayTotal[];
+  weekdays: WeekdayTotal[];
+  merchants: Merchant[];
+  trend_months: string[];
+  trend: TrendSeries[];
+  insights: Insight[];
+}
+
 export interface RecurringIncome {
   id: number;
   name: string;
@@ -422,6 +492,8 @@ export const api = {
   monthSummary: (owner: Owner) => get<MonthSummary>("/api/finance/summary/month", { owner }),
   dashboard: (owner: Owner, month?: string) =>
     get<Dashboard>("/api/finance/dashboard", { owner, month }),
+  analysis: (owner: Owner, month?: string) =>
+    get<Analysis>("/api/finance/analysis", { owner, month }),
   recurringIncomes: () => get<RecurringIncome[]>("/api/finance/recurring-incomes"),
   createRecurringIncome: (body: RecurringIncomeInput) =>
     request<RecurringIncome>("POST", "/api/finance/recurring-incomes", { body }),
