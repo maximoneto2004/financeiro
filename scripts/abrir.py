@@ -8,7 +8,7 @@ Made for a desktop shortcut. On Windows, point the shortcut to:
 With `--background` it only makes sure the hub is running and opens nothing. Use it to start
 the server when Windows starts (so the scheduled syncs and WhatsApp reports run even if you
 never open the app): press Win+R, type `shell:startup`, and in that folder create a shortcut to
-    pythonw.exe C:\caminho\do\projeto\scripts\abrir.py --background
+    pythonw.exe C:\\caminho\\do\\projeto\\scripts\\abrir.py --background
 
 Optional settings in `.env`:
     BROWSER_PATH=C:/Program Files/Google/Chrome/Application/chrome.exe
