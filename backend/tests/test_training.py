@@ -67,6 +67,8 @@ def test_records_and_goal(client: TestClient, ids: dict[str, int]) -> None:
     goal = overview["goals"][0]
     assert goal["share"] == 100 and goal["achieved_at"] == (TODAY - timedelta(days=7)).isoformat()
     assert overview["titles"] == ["Empurrar"]
+    split = overview["muscle_split"]
+    assert len(split) == 1 and split[0]["sets"] == 4
     medals = {m["key"]: m["earned"] for m in overview["medals"]}
     assert medals["first"] and medals["pr1"] and not medals["w10"]
 

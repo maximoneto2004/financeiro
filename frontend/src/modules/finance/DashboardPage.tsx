@@ -177,19 +177,33 @@ function StatRow({ data, a }: { data: Dashboard; a: Analysis }) {
   return (
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
       <StatCard
-        label="Entradas"
+        label={a.through ? "Entradas até hoje" : "Entradas"}
         value={formatBRL(a.income_cents)}
         tone="text-emerald-700"
-        hint={<Change current={a.income_cents} previous={a.previous_income_cents} invert />}
+        hint={
+          a.through ? (
+            `mês passado inteiro: ${formatBRL(a.previous_income_cents)}`
+          ) : (
+            <Change current={a.income_cents} previous={a.previous_income_cents} invert />
+          )
+        }
       />
       <StatCard
-        label="Gastos"
+        label={a.through ? "Gastos até hoje" : "Gastos"}
         value={formatBRL(a.expense_cents)}
         tone="text-rose-700"
-        hint={<Change current={a.expense_cents} previous={a.previous_expense_cents} />}
+        hint={
+          a.scheduled_expense_cents > 0 ? (
+            `+ ${formatBRL(a.scheduled_expense_cents)} já lançados para depois de hoje`
+          ) : a.through ? (
+            `mês passado inteiro: ${formatBRL(a.previous_expense_cents)}`
+          ) : (
+            <Change current={a.expense_cents} previous={a.previous_expense_cents} />
+          )
+        }
       />
       <StatCard
-        label="Sobrou"
+        label={a.through ? "Sobrou até agora" : "Sobrou"}
         value={formatBRL(balance)}
         tone={balance < 0 ? "text-rose-700" : "text-slate-900"}
         hint={
@@ -305,6 +319,7 @@ function buildFlow(a: Analysis): { nodes: FlowNode[]; links: FlowLink[] } | null
 // ---- Entradas ------------------------------------------------------------------------------
 
 const PIX = "Pix recebidos";
+const OWN = "Do próprio titular";
 
 function IncomeTab({
   data,
@@ -316,28 +331,46 @@ function IncomeTab({
   onEditIncome: () => void;
 }) {
   const [hidePix, setHidePix] = usePersistentState("finance:hide-pix", false);
+  const [hideOwn, setHideOwn] = usePersistentState("finance:hide-own", false);
   const pix = a.income_sources.find((s) => s.label === PIX);
-  const sources = a.income_sources.filter((s) => !(hidePix && s.label === PIX));
+  const own = a.income_sources.find((s) => s.label === OWN);
+  const sources = a.income_sources.filter(
+    (s) => !(hidePix && s.label === PIX) && !(hideOwn && s.label === OWN),
+  );
   const total = sources.reduce((sum, s) => sum + s.cents, 0);
   const maxPayer = Math.max(1, ...a.payers.map((p) => p.cents));
   return (
     <div className="space-y-5">
-      <div className="grid gap-5 lg:grid-cols-5">
+      <div className="grid gap-5 xl:grid-cols-5">
         <Collapsible
           id="finance:income-sources"
           title="De onde veio o dinheiro"
           summary={formatBRL(total)}
-          className="lg:col-span-3"
+          className="xl:col-span-3"
           action={
-            pix && (
-              <label className="flex items-center gap-2 text-xs text-slate-600">
-                <input
-                  type="checkbox"
-                  checked={hidePix}
-                  onChange={(e) => setHidePix(e.target.checked)}
-                />
-                Esconder Pix recebidos
-              </label>
+            (pix || own) && (
+              <div className="flex flex-col items-end gap-1 text-xs text-slate-600">
+                {pix && (
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={hidePix}
+                      onChange={(e) => setHidePix(e.target.checked)}
+                    />
+                    Esconder Pix recebidos
+                  </label>
+                )}
+                {own && (
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={hideOwn}
+                      onChange={(e) => setHideOwn(e.target.checked)}
+                    />
+                    Esconder o que veio de você
+                  </label>
+                )}
+              </div>
             )
           }
         >
@@ -348,7 +381,7 @@ function IncomeTab({
               color: s.color,
               cents: s.cents,
             }))}
-            centerLabel={hidePix ? "Entradas sem Pix" : "Entradas"}
+            centerLabel={hidePix || hideOwn ? "Entradas (filtradas)" : "Entradas"}
             emptyText="Nenhuma entrada neste mês."
           />
           {hidePix && pix && (
@@ -356,12 +389,18 @@ function IncomeTab({
               {formatBRL(pix.cents)} de Pix recebidos ficaram de fora ({pix.count} Pix).
             </p>
           )}
+          {own && (
+            <p className="mt-3 text-xs text-slate-500">
+              “Do próprio titular” são Pix vindos de você mesmo (por exemplo, da conta PJ que ainda
+              não está conectada): dinheiro que você moveu, não renda nova.
+            </p>
+          )}
         </Collapsible>
         <Collapsible
           id="finance:payers"
           title="Quem mandou"
           summary={`${a.payers.length} origens`}
-          className="lg:col-span-2"
+          className="xl:col-span-2"
         >
           {a.payers.length === 0 ? (
             <Empty>Nenhuma entrada neste mês.</Empty>
@@ -382,6 +421,13 @@ function IncomeTab({
                 </li>
               ))}
             </ul>
+          )}
+          {!a.own_names_configured && pix && (
+            <p className="mt-4 text-xs text-slate-500">
+              Algum desses Pix é seu, vindo de outra conta? Ponha seu nome (e o da sua empresa) em{" "}
+              <code>OWNER_NAMES</code> no <code>.env</code> e ele aparece separado como “Do próprio
+              titular”.
+            </p>
           )}
         </Collapsible>
       </div>
@@ -458,31 +504,22 @@ function ExpensesTab({ data, a }: { data: Dashboard; a: Analysis }) {
       );
   return (
     <div className="space-y-5">
-      <div className="grid gap-5 lg:grid-cols-5">
+      <div className="grid gap-5 xl:grid-cols-5">
         <Collapsible
           id="finance:expense-donut"
-          title={
-            parent ? (
-              <span>
-                <button
-                  type="button"
-                  className="text-teal-700 hover:underline"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setDrill(null);
-                  }}
-                >
-                  Gastos
-                </button>{" "}
-                › {parent.label}
-              </span>
-            ) : (
-              "Para onde foi"
-            )
-          }
+          title={parent ? `Gastos › ${parent.label}` : "Para onde foi"}
           summary={formatBRL(parent ? parent.cents : a.expense_cents)}
-          className="lg:col-span-3"
+          className="xl:col-span-3"
         >
+          {parent && (
+            <button
+              type="button"
+              className="mb-3 text-sm text-teal-700 hover:underline"
+              onClick={() => setDrill(null)}
+            >
+              ‹ Voltar para todas as categorias
+            </button>
+          )}
           <Donut
             slices={slices}
             centerLabel={parent ? parent.label : "Gastos"}
@@ -500,7 +537,7 @@ function ExpensesTab({ data, a }: { data: Dashboard; a: Analysis }) {
           id="finance:merchants"
           title="Onde você mais gastou"
           summary={a.merchants[0]?.name}
-          className="lg:col-span-2"
+          className="xl:col-span-2"
         >
           <MerchantList a={a} />
         </Collapsible>
@@ -602,7 +639,12 @@ function MerchantList({ a }: { a: Analysis }) {
         <li key={m.key} className="flex items-center gap-2 py-1.5">
           <span className="min-w-0 flex-1 truncate">
             {m.name}
-            {m.new && (
+            {m.person && (
+              <span className="ml-2 align-middle">
+                <Badge>Pix p/ pessoa</Badge>
+              </span>
+            )}
+            {m.new && !m.person && (
               <span className="ml-2 align-middle">
                 <Badge tone="blue">novo</Badge>
               </span>

@@ -19,10 +19,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import OwnerFilter
+from app.config import get_settings
 from app.modules.finance.insights import base_query, month_bounds, shift_month
 from app.modules.finance.models import Account, AccountType, Category, CategoryKind, Transaction
 from app.modules.finance.recurring import _pretty, merchant_key
-from app.modules.finance.report import ACCOUNT_KIND, PIX_TEXT, looks_like_person
+from app.modules.finance.report import ACCOUNT_KIND, looks_like_person
 
 UNCATEGORIZED_COLOR = "#a1a1aa"
 OTHERS_COLOR = "#cbd5e1"
@@ -37,8 +38,11 @@ SOURCE_COLORS = {
     "Transferências recebidas": "#f2a600",
     "Rendimentos": "#ee7fac",
     "Estornos e reembolsos": "#008a17",
+    "Do próprio titular": "#6a4ce2",
     "Outras entradas": "#94a3b8",
 }
+OWN = "Do próprio titular"
+REFUNDS = "Estornos e reembolsos"
 _SOURCE_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b(rendimento|rendimentos|juros|remunera|cdb|tesouro)\b"), "Rendimentos"),
     (re.compile(r"\b(estorno|reembolso|cashback|devolu\w*|chargeback)\b"), "Estornos e reembolsos"),
@@ -71,14 +75,65 @@ def income_source(description: str, category: str | None) -> str:
     return "Outras entradas"
 
 
+# Document numbers (CPF/CNPJ, masked or not) and account numbers inside descriptions.
+_DOC = re.compile(r"[\d*][\d.*/\-]{4,}[\d*]")
+# Bank wording around the name of the other side of a Pix/transfer.
+_FILLER = {
+    "pix", "recebido", "recebida", "enviado", "enviada", "transferencia", "transf", "ted",
+    "doc", "de", "da", "do", "para", "com", "saldo", "credito", "debito", "pagamento",
+    "recebimento", "conta", "favorecido", "remetente", "origem", "destino",
+}  # fmt: skip
+_TRANSFER_WORDS = re.compile(r"\b(pix|ted|doc|transf\w*)\b")
+
+
+def counterparty(description: str) -> tuple[str, bool] | None:
+    """The other side of a Pix/transfer, cleaned (no document digits, no bank wording), and
+    whether it looks like a person. None when the text is not a Pix/transfer or has no name."""
+    if not _TRANSFER_WORDS.search(_plain(description)):
+        return None
+    text = re.sub(r"\s+com\s+saldo.*$", "", description, flags=re.IGNORECASE)
+    text = re.sub(r"\bon\s*line\b", " ", _DOC.sub(" ", text), flags=re.IGNORECASE)
+    words = [w for w in re.split(r"[\s\-:|/,;]+", text) if w and not w.isdigit()]
+    while words and _plain(words[0]) in _FILLER:
+        words.pop(0)
+    while words and _plain(words[-1]) in _FILLER:
+        words.pop()
+    if not words:
+        return None
+    name = " ".join(words)
+    person = looks_like_person(name)
+    return (name.title() if person else name[:40]), person
+
+
+def short_person(name: str) -> str:
+    """ "Maria Souza Lima" -> "Maria L." (enough to recognize, less personal data on screen)."""
+    words = [w for w in name.split() if _plain(w) not in {"de", "da", "do", "das", "dos", "e"}]
+    if len(words) < 2:
+        return name
+    return f"{words[0].title()} {words[-1][0].upper()}."
+
+
+def is_own_name(name: str, owner_names: list[str]) -> bool:
+    tokens = set(_plain(name).split())
+    for owner in owner_names:
+        wanted = {w for w in _plain(owner).split() if w not in {"de", "da", "do", "das", "dos"}}
+        if wanted and wanted <= tokens:
+            return True
+    return False
+
+
 def payer_name(description: str) -> str:
     """Who sent the money: the person/company of a Pix, else a cleaned description."""
-    found = PIX_TEXT.match(description)
+    found = counterparty(description)
     if found:
-        name = found.group("name").strip(" -:")
-        if name:
-            return name.title() if looks_like_person(name) else name[:40]
-    return _pretty(description)
+        name, person = found
+        return short_person(name) if person else name
+    if _TRANSFER_WORDS.search(_plain(description)):
+        return "Sem identificação"  # a Pix/transfer whose text carries no name
+    pretty = _pretty(_DOC.sub(" ", description)).strip()
+    if not pretty or _plain(pretty) in _FILLER:
+        return "Sem identificação"
+    return pretty
 
 
 @dataclass
@@ -116,6 +171,7 @@ class Merchant:
     count: int
     previous_cents: int
     new: bool
+    person: bool = False
 
 
 @dataclass
@@ -147,6 +203,11 @@ class Analysis:
     previous_income_cents: int
     previous_expense_cents: int
     savings_rate: float | None
+    # Current month only: entries dated after today (installments, scheduled), not counted above.
+    through: date | None
+    scheduled_income_cents: int
+    scheduled_expense_cents: int
+    own_names_configured: bool
     income_sources: list[Slice]
     payers: list[Slice]
     expenses: list[Slice]  # top-level categories with their sub-categories
@@ -182,12 +243,39 @@ def _brl(cents: int) -> str:
     return f"R$ {text}"
 
 
+def _merchant(description: str) -> tuple[str, str, bool]:
+    """Grouping key, display name and whether it is a person (Pix to someone)."""
+    found = counterparty(description)
+    if found:
+        name, person = found
+        return f"cp:{_plain(name)}", short_person(name) if person else name, person
+    return merchant_key(description) or description.lower(), _pretty(description), False
+
+
 def analyze(session: Session, owner: OwnerFilter, year: int, month: int, today: date) -> Analysis:
     start, end = month_bounds(year, month)
     py, pm = shift_month(year, month, -1)
     prev_start, prev_end = month_bounds(py, pm)
-    rows = _rows(session, owner, start, end)
+    current = start <= today < end
+    all_rows = _rows(session, owner, start, end)
+    # In the current month, count only what already happened; later-dated entries (card
+    # installments, scheduled payments) are reported apart.
+    rows = [r for r in all_rows if not current or r[0] <= today]
+    later = [r for r in all_rows if current and r[0] > today]
     prev_rows = _rows(session, owner, prev_start, prev_end)
+    owners = get_settings().owner_name_list
+
+    def source_of(row: Row) -> str:
+        _, _, desc, cat_id, _, kind = row
+        if kind == AccountType.CREDIT_CARD:
+            return REFUNDS  # money back on a card is a refund/cashback, not income
+        cat = cats.get(cat_id) if cat_id else None
+        if cat is not None and cat.kind == CategoryKind.EXPENSE:
+            cat = None  # a refund that kept an expense category still counts as income here
+        found = counterparty(desc)
+        if found and owners and is_own_name(found[0], owners):
+            return OWN
+        return income_source(desc, cat.name if cat else None)
 
     cats = {c.id: c for c in session.scalars(select(Category))}
 
@@ -200,26 +288,22 @@ def analyze(session: Session, owner: OwnerFilter, year: int, month: int, today: 
     # -- income sources and payers ------------------------------------------------------------
     sources: dict[str, Slice] = {}
     payers: dict[str, Slice] = {}
-    for _, cents, desc, cat_id, *_ in rows:
+    for row in rows:
+        cents, desc = row[1], row[2]
         if cents <= 0:
             continue
-        cat = cats.get(cat_id) if cat_id else None
-        if cat is not None and cat.kind == CategoryKind.EXPENSE:
-            cat = None  # a refund that kept an expense category still counts as income here
-        label = income_source(desc, cat.name if cat else None)
+        label = source_of(row)
         s = sources.setdefault(label, Slice(label, label, SOURCE_COLORS[label]))
         s.cents += cents
         s.count += 1
-        name = payer_name(desc)
+        name = "Você mesmo (outra conta)" if label == OWN else payer_name(desc)
         p = payers.setdefault(name.lower(), Slice(name.lower(), name, SOURCE_COLORS[label]))
         p.cents += cents
         p.count += 1
-    for _, cents, desc, cat_id, *_ in prev_rows:
+    for row in prev_rows:
+        cents = row[1]
         if cents > 0:
-            cat = cats.get(cat_id) if cat_id else None
-            label = income_source(
-                desc, cat.name if cat and cat.kind != CategoryKind.EXPENSE else None
-            )
+            label = source_of(row)
             if label in sources:
                 sources[label].previous_cents += cents
 
@@ -308,14 +392,14 @@ def analyze(session: Session, owner: OwnerFilter, year: int, month: int, today: 
     for _, cents, desc, *_ in rows:
         if cents >= 0:
             continue
-        mkey = merchant_key(desc) or desc.lower()
-        merchant = merchants.setdefault(mkey, Merchant(mkey, _pretty(desc), 0, 0, 0, True))
+        mkey, mname, person = _merchant(desc)
+        merchant = merchants.setdefault(mkey, Merchant(mkey, mname, 0, 0, 0, True, person))
         merchant.cents -= cents
         merchant.count += 1
     seen_before: set[str] = set()
     for day, cents, desc, *_ in _rows(session, owner, start - timedelta(days=90), start):
         if cents < 0:
-            mkey = merchant_key(desc) or desc.lower()
+            mkey = _merchant(desc)[0]
             seen_before.add(mkey)
             if prev_start <= day < prev_end and mkey in merchants:
                 merchants[mkey].previous_cents -= cents
@@ -369,6 +453,10 @@ def analyze(session: Session, owner: OwnerFilter, year: int, month: int, today: 
         previous_income_cents=prev_income,
         previous_expense_cents=prev_expense,
         savings_rate=rate,
+        through=today if current else None,
+        scheduled_income_cents=sum(r[1] for r in later if r[1] > 0),
+        scheduled_expense_cents=-sum(r[1] for r in later if r[1] < 0),
+        own_names_configured=bool(owners),
         income_sources=sorted(sources.values(), key=lambda s: -s.cents),
         payers=sorted(payers.values(), key=lambda s: -s.cents)[:10],
         expenses=expenses,
@@ -380,7 +468,7 @@ def analyze(session: Session, owner: OwnerFilter, year: int, month: int, today: 
         trend=trend,
         insights=[],
     )
-    analysis.insights = _insights(analysis, start <= today < end, today)
+    analysis.insights = _insights(analysis, current, today)
     return analysis
 
 
@@ -392,18 +480,25 @@ def _insights(a: Analysis, current: bool, today: date) -> list[Insight]:
             out.append(
                 Insight(
                     "good",
-                    f"Você guardou {pct}% do que entrou "
-                    f"({_brl(a.income_cents - a.expense_cents)}).",
+                    f"{'Até agora você guardou' if current else 'Você guardou'} {pct}% do que "
+                    f"entrou ({_brl(a.income_cents - a.expense_cents)}).",
                 )
             )
         elif pct < 0:
             out.append(
                 Insight(
-                    "bad", f"Gastou {_brl(a.expense_cents - a.income_cents)} a mais do que entrou."
+                    "bad",
+                    f"{'Até agora gastou' if current else 'Gastou'} "
+                    f"{_brl(a.expense_cents - a.income_cents)} a mais do que entrou.",
                 )
             )
         else:
-            out.append(Insight("neutral", f"Sobraram {pct}% das entradas."))
+            out.append(
+                Insight(
+                    "neutral",
+                    f"{'Até agora sobraram' if current else 'Sobraram'} {pct}% das entradas.",
+                )
+            )
     risers = [e for e in a.expenses if e.previous_cents and e.cents - e.previous_cents > 5000]
     risers.sort(key=lambda e: -(e.cents - e.previous_cents))
     if risers and not current:
@@ -441,11 +536,28 @@ def _insights(a: Analysis, current: bool, today: date) -> list[Insight]:
                 f"(média de {_brl(heavy.average_cents)}).",
             )
         )
-    new = [m for m in a.merchants if m.new and m.cents >= 5000]
+    new = [m for m in a.merchants if m.new and not m.person and m.cents >= 5000]
     if new:
         names = ", ".join(m.name for m in new[:3])
         out.append(Insight("neutral", f"Lugares novos este mês: {names}."))
     biggest_day = max(a.days, key=lambda d: d.expense_cents, default=None)
+    own = next((s for s in a.income_sources if s.label == OWN), None)
+    if own:
+        out.append(
+            Insight(
+                "neutral",
+                f"{_brl(own.cents)} vieram de você mesmo (outra conta, talvez a PJ não conectada). "
+                "Estão em entradas, separados como “Do próprio titular”.",
+            )
+        )
+    if a.scheduled_expense_cents:
+        out.append(
+            Insight(
+                "neutral",
+                f"Já tem {_brl(a.scheduled_expense_cents)} em gastos lançados para depois de hoje "
+                "(parcelas e agendamentos), fora dos números acima.",
+            )
+        )
     if biggest_day and biggest_day.expense_cents and a.expense_cents:
         share = biggest_day.expense_cents / a.expense_cents
         if share > 0.25:

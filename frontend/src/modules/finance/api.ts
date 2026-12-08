@@ -198,6 +198,7 @@ export interface Merchant {
   count: number;
   previous_cents: number;
   new: boolean;
+  person: boolean;
 }
 
 export interface TrendSeries {
@@ -225,6 +226,10 @@ export interface Analysis {
   previous_income_cents: number;
   previous_expense_cents: number;
   savings_rate: number | null;
+  through: string | null;
+  scheduled_income_cents: number;
+  scheduled_expense_cents: number;
+  own_names_configured: boolean;
   income_sources: Slice[];
   payers: Slice[];
   expenses: Slice[];

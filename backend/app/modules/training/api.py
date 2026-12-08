@@ -358,6 +358,12 @@ class WeekOut(BaseModel):
     volume_g: int
 
 
+class MuscleShare(BaseModel):
+    muscle_group: str
+    sets: int
+    volume_g: int
+
+
 class OverviewOut(BaseModel):
     streak: StreakOut
     total_workouts: int
@@ -368,6 +374,7 @@ class OverviewOut(BaseModel):
     medals: list[MedalOut]
     goals: list[GoalOut]
     weeks: list[WeekOut]
+    muscle_split: list[MuscleShare]
     titles: list[str]
     demo: bool
 
@@ -393,6 +400,18 @@ def overview(session: SessionDep) -> OverviewOut:
                 volume_g=sum(s.weight_g * s.reps for w in in_week for s in w.sets if not s.warmup),
             )
         )
+    split: dict[str, MuscleShare] = {}
+    since = today.fromordinal(today.toordinal() - 29)
+    for w in workouts:
+        if w.date < since:
+            continue
+        for s in w.sets:
+            if s.warmup:
+                continue
+            group = s.exercise.muscle_group or "Outros"
+            share = split.setdefault(group, MuscleShare(muscle_group=group, sets=0, volume_g=0))
+            share.sets += 1
+            share.volume_g += s.weight_g * s.reps
     titles: list[str] = []
     for w in reversed(workouts):
         if w.title not in titles:
@@ -409,6 +428,7 @@ def overview(session: SessionDep) -> OverviewOut:
         medals=[MedalOut.model_validate(m, from_attributes=True) for m in stats.medals(totals)],
         goals=[GoalOut.model_validate(g, from_attributes=True) for g in goals],
         weeks=weeks,
+        muscle_split=sorted(split.values(), key=lambda m: -m.sets),
         titles=titles[:10],
         demo=any(w.demo for w in workouts),
     )

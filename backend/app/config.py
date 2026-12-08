@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     pluggy_client_secret: SecretStr = SecretStr("")
     pluggy_item_ids: str = ""
     pluggy_base_url: str = "https://api.pluggy.ai"
+    # Your own names (person and company), comma-separated: a Pix from one of them is money
+    # you moved yourself (e.g. from an account that is not connected), not income.
+    owner_names: str = ""
     sync_hour: int = 7
     scheduler_enabled: bool = True
     # First sync of an account reads this much history (Pluggy keeps up to 12 months).
@@ -116,6 +119,10 @@ class Settings(BaseSettings):
     @property
     def pluggy_item_id_list(self) -> list[str]:
         return [item.strip() for item in self.pluggy_item_ids.split(",") if item.strip()]
+
+    @property
+    def owner_name_list(self) -> list[str]:
+        return [n.strip() for n in self.owner_names.split(",") if n.strip()]
 
     @property
     def pluggy_configured(self) -> bool:

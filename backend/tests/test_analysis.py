@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from app import clock
 from app.api.deps import OwnerFilter
-from app.modules.finance.analysis import analyze, income_source, payer_name
+from app.config import get_settings
+from app.modules.finance.analysis import analyze, counterparty, income_source, payer_name
 from app.modules.finance.defaults import category_paths, ensure_default_categories
 from app.modules.finance.models import Account, AccountType, OwnerType, Source, Transaction
 
@@ -84,7 +85,12 @@ def test_income_source_classification() -> None:
     assert income_source("PIX RECEBIDO JOAO", None) == "Pix recebidos"
     assert income_source("Remessa Wise", None) == "Exterior / câmbio"
     assert income_source("Qualquer coisa", None) == "Outras entradas"
-    assert payer_name("Pix recebido - Maria Souza") == "Maria Souza"
+    assert payer_name("Pix recebido - Maria Souza") == "Maria S."
+    assert payer_name("PIX RECEBIDO 123.456.789-00 JOAO DA SILVA") == "Joao S."
+    assert payer_name("Pix recebido On Line") == "Sem identificação"
+    assert payer_name("Pix recebido") == "Sem identificação"
+    assert counterparty("Pix enviado - Ana Paula Lima com saldo") == ("Ana Paula Lima", True)
+    assert counterparty("Mercado Bom Preço") is None
 
 
 def test_analysis_consolidates_without_internal(session: Session, data: None) -> None:
@@ -110,6 +116,42 @@ def test_analysis_consolidates_without_internal(session: Session, data: None) ->
     assert a.trend_months[-1] == "2026-12" and len(a.trend_months) == 6
     assert a.savings_rate is not None and a.savings_rate > 0.7
     assert any("guardou" in i.text for i in a.insights)
+
+
+def test_own_pix_card_refund_and_later_entries(
+    session: Session, data: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OWNER_NAMES", "Fulano Teste")
+    get_settings.cache_clear()
+    pf = session.query(Account).filter_by(external_id="pf").one()
+    card = Account(
+        external_id="card",
+        institution="Banco Inter",
+        name="card",
+        type=AccountType.CREDIT_CARD,
+        owner_type=OwnerType.PF,
+        source=Source.MANUAL,
+    )
+    session.add(card)
+    session.flush()
+    _tx(session, pf, date(2026, 12, 10), 200_000, "Pix recebido - 12.345.678/0001-90 FULANO TESTE")
+    _tx(session, card, date(2026, 12, 11), 412, "Credito na fatura")
+    _tx(session, pf, date(2026, 12, 25), -30_000, "Parcela 2/3 Loja", "Compras")
+    _tx(session, pf, date(2026, 12, 12), -5_000, "Pix enviado - Ana Paula Lima com saldo")
+    session.flush()
+    try:
+        a = analyze(session, OwnerFilter.ALL, 2026, 12, TODAY)
+    finally:
+        get_settings.cache_clear()
+    sources = {s.label: s.cents for s in a.income_sources}
+    assert sources["Do próprio titular"] == 200_000
+    assert sources["Estornos e reembolsos"] == 5_000 + 412
+    assert a.scheduled_expense_cents == 30_000 and a.expense_cents == 215_000
+    assert a.through == TODAY
+    ana = next(m for m in a.merchants if m.person)
+    assert ana.name == "Ana L."
+    assert any("vieram de você mesmo" in i.text for i in a.insights)
+    assert any("Até agora" in i.text for i in a.insights)
 
 
 def test_analysis_owner_filter(session: Session, data: None) -> None:
