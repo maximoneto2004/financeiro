@@ -14,7 +14,9 @@ from sqlalchemy.orm import Session
 from app import clock
 from app.config import Settings
 from app.core_models import AppMeta
+from app.modules.agenda import google
 from app.modules.agenda.google import CalendarClient
+from app.modules.agenda.ics import IcsClient
 from app.modules.agenda.models import Calendar, Event
 
 log = logging.getLogger(__name__)
@@ -44,8 +46,15 @@ def _parse(raw: dict[str, Any], tz: ZoneInfo) -> dict[str, Any] | None:
         }
     if "dateTime" not in start:
         return None
-    begins = datetime.fromisoformat(start["dateTime"]).astimezone(UTC)
-    ends = datetime.fromisoformat(end.get("dateTime", start["dateTime"])).astimezone(UTC)
+
+    def instant(value: str) -> datetime:
+        moment = datetime.fromisoformat(value)
+        if moment.tzinfo is None:  # floating time in an iCal feed: the user's local time
+            moment = moment.replace(tzinfo=tz)
+        return moment.astimezone(UTC)
+
+    begins = instant(start["dateTime"])
+    ends = instant(end.get("dateTime", start["dateTime"]))
     return {
         "all_day": False,
         "start_at": begins,
@@ -57,7 +66,27 @@ def _parse(raw: dict[str, Any], tz: ZoneInfo) -> dict[str, Any] | None:
     }
 
 
-def sync_agenda(session: Session, client: CalendarClient, settings: Settings) -> SyncResult:
+def source(session: Session, settings: Settings) -> str | None:
+    """Where events come from: the iCal links when set (simplest), else Google OAuth."""
+    if settings.agenda_ics_urls:
+        return "ics"
+    if google.connected(session):
+        return "google"
+    return None
+
+
+def make_client(session: Session, settings: Settings) -> CalendarClient | IcsClient | None:
+    kind = source(session, settings)
+    if kind == "ics":
+        return IcsClient(settings.agenda_ics_urls)
+    if kind == "google":
+        return CalendarClient(session, settings)
+    return None
+
+
+def sync_agenda(
+    session: Session, client: CalendarClient | IcsClient, settings: Settings
+) -> SyncResult:
     tz = ZoneInfo(settings.timezone)
     known = {c.google_id: c for c in session.scalars(select(Calendar))}
     seen: set[str] = set()

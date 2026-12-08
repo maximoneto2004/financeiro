@@ -69,10 +69,18 @@ class Settings(BaseSettings):
     # Google Calendar (agenda module): OAuth client of type "Desktop app" from Google Cloud.
     google_client_id: str = ""
     google_client_secret: SecretStr = SecretStr("")
+    # Simpler alternative: the "secret address in iCal format" of each calendar, comma-separated.
+    # These URLs are secrets (anyone with them can read the calendar): never log them.
+    google_calendar_ics_urls: SecretStr = SecretStr("")
     agenda_sync_minutes: int = 30
     # Public address of the API, used for the OAuth redirect back from Google.
     api_base_url: str = "http://127.0.0.1:8000"
     app_base_url: str = "http://127.0.0.1:5173"
+
+    @property
+    def agenda_ics_urls(self) -> list[str]:
+        raw = self.google_calendar_ics_urls.get_secret_value()
+        return [u.strip() for u in raw.replace("\n", ",").split(",") if u.strip()]
 
     @property
     def google_configured(self) -> bool:

@@ -127,64 +127,105 @@ function ConnectionCard({ data }: { data: AgendaStatus }) {
     onSuccess: () => sync.mutate(),
   });
 
-  if (!data.configured)
-    return (
-      <Card title="Conectar o Google Agenda">
-        <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-700">
-          <li>
-            No Google Cloud Console, crie um projeto e ative a <strong>Google Calendar API</strong>.
-          </li>
-          <li>
-            Em “Tela de permissão OAuth”, escolha Externo, adicione seu e-mail como usuário de teste
-            e depois clique em <strong>Publicar app</strong> (senão o acesso expira em 7 dias).
-          </li>
-          <li>
-            Em Credenciais, crie um <strong>ID do cliente OAuth</strong> do tipo{" "}
-            <strong>App para computador</strong>.
-          </li>
-          <li>
-            Copie o ID e a chave secreta para <code>GOOGLE_CLIENT_ID</code> e{" "}
-            <code>GOOGLE_CLIENT_SECRET</code> no <code>.env</code> e reinicie o sistema.
-          </li>
-        </ol>
-        <p className="mt-3 text-xs text-slate-500">
-          O acesso é só de leitura e fica guardado no seu computador.
-        </p>
-      </Card>
-    );
-
   if (!data.connected)
     return (
       <Card title="Conectar o Google Agenda">
-        <p className="text-sm text-slate-600">
-          Você vai entrar na sua conta Google e autorizar a leitura da agenda. Depois volta para cá.
+        <p className="text-sm text-slate-700">
+          O jeito mais simples, sem criar nada no Google Cloud: usar o{" "}
+          <strong>endereço secreto no formato iCal</strong> de cada agenda.
         </p>
-        <a
-          href={agendaApi.connectUrl}
-          className="mt-3 inline-block rounded-lg bg-teal-700 px-3.5 py-2 text-sm font-medium text-white hover:bg-teal-800"
-        >
-          Conectar com o Google
-        </a>
+        <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-700">
+          <li>
+            Abra o Google Agenda no computador, clique na engrenagem e vá em{" "}
+            <strong>Configurações</strong>.
+          </li>
+          <li>
+            Na lateral, em “Configurações das minhas agendas”, clique na agenda e depois em{" "}
+            <strong>Integrar agenda</strong>.
+          </li>
+          <li>
+            Copie o <strong>Endereço secreto no formato iCal</strong> (termina em{" "}
+            <code>basic.ics</code>).
+          </li>
+          <li>
+            Cole no <code>.env</code> em <code>GOOGLE_CALENDAR_ICS_URLS</code> (várias agendas
+            separadas por vírgula) e reinicie o sistema.
+          </li>
+        </ol>
+        <p className="mt-3 text-xs text-slate-500">
+          Esse link dá leitura da agenda a quem tiver ele: fica só no seu <code>.env</code> e nunca
+          aparece nos logs. Se vazar, use “Redefinir” na mesma tela do Google. O Google pode levar
+          algumas horas para refletir mudanças nesse link.
+        </p>
+        <details className="mt-4 text-sm">
+          <summary className="cursor-pointer text-slate-600">
+            Alternativa: conectar pela conta Google (OAuth)
+          </summary>
+          {data.configured ? (
+            <div className="mt-2">
+              <p className="text-slate-600">
+                Você vai entrar na sua conta Google e autorizar a leitura da agenda. Atualiza mais
+                rápido que o link iCal.
+              </p>
+              <a
+                href={agendaApi.connectUrl}
+                className="mt-3 inline-block rounded-lg bg-teal-700 px-3.5 py-2 text-sm font-medium text-white hover:bg-teal-800"
+              >
+                Conectar com o Google
+              </a>
+            </div>
+          ) : (
+            <ol className="mt-2 list-decimal space-y-1 pl-5 text-slate-700">
+              <li>
+                No Google Cloud Console, crie um projeto e ative a{" "}
+                <strong>Google Calendar API</strong>.
+              </li>
+              <li>
+                Em “Tela de permissão OAuth”, escolha Externo, adicione seu e-mail como usuário de
+                teste e depois clique em <strong>Publicar app</strong> (senão o acesso expira em 7
+                dias).
+              </li>
+              <li>
+                Em Credenciais, crie um <strong>ID do cliente OAuth</strong> do tipo{" "}
+                <strong>App para computador</strong>.
+              </li>
+              <li>
+                Copie o ID e a chave secreta para <code>GOOGLE_CLIENT_ID</code> e{" "}
+                <code>GOOGLE_CLIENT_SECRET</code> no <code>.env</code>, reinicie e volte aqui.
+              </li>
+            </ol>
+          )}
+        </details>
       </Card>
     );
 
   return (
     <Card
-      title="Google Agenda"
+      title={data.source === "ics" ? "Google Agenda (link iCal)" : "Google Agenda"}
       action={
         <div className="flex gap-2">
           <Button disabled={sync.isPending} onClick={() => sync.mutate()}>
             {sync.isPending ? "Atualizando…" : "Atualizar agora"}
           </Button>
-          <Button variant="ghost" onClick={() => disconnect.mutate()}>
-            Desconectar
-          </Button>
+          {data.source === "google" && (
+            <Button variant="ghost" onClick={() => disconnect.mutate()}>
+              Desconectar
+            </Button>
+          )}
         </div>
       }
     >
       <p className="text-sm text-slate-600">
-        Atualizada em {formatDateTime(data.last_sync)}. Atualiza sozinha a cada 30 minutos.
+        {data.last_sync
+          ? `Atualizada em ${formatDateTime(data.last_sync)}. Atualiza sozinha a cada 30 minutos.`
+          : "Ainda não atualizou: clique em “Atualizar agora”."}
       </p>
+      {data.source === "ics" && (
+        <p className="mt-1 text-xs text-slate-500">
+          Lendo {data.ics_count} link{data.ics_count > 1 ? "s" : ""} de{" "}
+          <code>GOOGLE_CALENDAR_ICS_URLS</code>. Para desligar, tire a linha do <code>.env</code>.
+        </p>
+      )}
       {sync.error && <p className="mt-2 text-sm text-rose-600">{sync.error.message}</p>}
       <p className="mt-4 text-xs font-medium uppercase tracking-wide text-slate-400">
         Agendas mostradas

@@ -15,7 +15,7 @@ from app.api.deps import SessionDep
 from app.config import get_settings
 from app.modules.agenda import google
 from app.modules.agenda.models import Calendar
-from app.modules.agenda.sync import events_between, last_sync, sync_agenda
+from app.modules.agenda.sync import events_between, last_sync, make_client, source, sync_agenda
 
 router = APIRouter(prefix="/api/agenda", tags=["agenda"])
 
@@ -29,8 +29,10 @@ class CalendarOut(BaseModel):
 
 
 class StatusOut(BaseModel):
-    configured: bool
-    connected: bool
+    configured: bool  # Google OAuth client in .env
+    connected: bool  # events are coming in (iCal links or Google)
+    source: str | None  # "ics" | "google" | None
+    ics_count: int
     last_sync: str | None
     redirect_uri: str
     calendars: list[CalendarOut]
@@ -42,7 +44,9 @@ def status(session: SessionDep) -> StatusOut:
     cals = session.scalars(select(Calendar).order_by(Calendar.primary.desc(), Calendar.name))
     return StatusOut(
         configured=settings.google_configured,
-        connected=google.connected(session),
+        connected=source(session, settings) is not None,
+        source=source(session, settings),
+        ics_count=len(settings.agenda_ics_urls),
         last_sync=last_sync(session),
         redirect_uri=google.redirect_uri(settings),
         calendars=[CalendarOut.model_validate(c, from_attributes=True) for c in cals],
@@ -95,9 +99,9 @@ class SyncOut(BaseModel):
 @router.post("/sync", response_model=SyncOut)
 def sync_now(session: SessionDep) -> SyncOut:
     settings = get_settings()
-    if not google.connected(session):
+    client = make_client(session, settings)
+    if client is None:
         raise HTTPException(400, "Conecte o Google Agenda primeiro")
-    client = google.CalendarClient(session, settings)
     try:
         result = sync_agenda(session, client, settings)
     except google.GoogleError as exc:

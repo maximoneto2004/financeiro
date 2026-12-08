@@ -53,11 +53,18 @@ alimentos à mão.
 ## Módulo Agenda
 
 Mostra os próximos 14 dias do seu Google Agenda (somente leitura) e coloca a agenda de amanhã no
-relatório diário e a da próxima semana no semanal. Para conectar, crie no Google Cloud Console
-um projeto com a Google Calendar API, uma tela de permissão OAuth (Externo, publicada) e um ID
-do cliente OAuth do tipo **App para computador**; ponha `GOOGLE_CLIENT_ID` e
-`GOOGLE_CLIENT_SECRET` no `.env` e clique em "Conectar com o Google" em Agenda. O passo a passo
-também aparece na tela.
+relatório diário e a da próxima semana no semanal.
+
+**Jeito simples (recomendado):** no Google Agenda, abra Configurações, clique na agenda, vá em
+"Integrar agenda" e copie o **Endereço secreto no formato iCal**. Cole em
+`GOOGLE_CALENDAR_ICS_URLS` no `.env` (várias agendas separadas por vírgula) e reinicie. O link é
+um segredo (dá leitura a quem tiver): fica só no `.env` e nunca vai para os logs. O Google pode
+levar algumas horas para refletir mudanças nesse link.
+
+**Alternativa (OAuth):** crie no Google Cloud Console um projeto com a Google Calendar API, uma
+tela de permissão OAuth (Externo, publicada) e um ID do cliente OAuth do tipo **App para
+computador**; ponha `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` no `.env` e clique em "Conectar
+com o Google" em Agenda. Os dois passo a passos também aparecem na tela.
 
 ## Módulo Hábitos e tarefas
 

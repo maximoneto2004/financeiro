@@ -8,9 +8,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.modules.agenda import google
 from app.modules.agenda.models import Event
-from app.modules.agenda.sync import events_between
+from app.modules.agenda.sync import events_between, source
 from app.reports.blocks import Note, ReportContext, ReportKind, Section, Table
 
 WEEKDAYS = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
@@ -24,7 +23,7 @@ def _when(e: Event, tz: ZoneInfo) -> str:
 
 
 def report_sections(session: Session, ctx: ReportContext) -> list[Section]:
-    if ctx.kind is ReportKind.MONTHLY or not google.connected(session):
+    if ctx.kind is ReportKind.MONTHLY or source(session, get_settings()) is None:
         return []  # nothing to say before Google is connected
     tz = ZoneInfo(get_settings().timezone)
     first = ctx.end  # the day after the period: what comes next

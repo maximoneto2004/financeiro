@@ -15,6 +15,8 @@ dependencies = [
     "tzdata>=2025.1",  # IANA timezones on Windows
     "fpdf2>=2.8",  # PDF reports, pure Python
     "anthropic>=2.18",  # optional Claude key (AI features); unused without a key
+    "icalendar>=7.0",  # agenda via the secret iCal address (no Google Cloud project)
+    "recurring-ical-events>=3.8",  # expands repeating events of those feeds
 ]
 
 [project.optional-dependencies]
@@ -55,7 +57,7 @@ plugins = ["pydantic.mypy"]
 exclude = ["alembic/versions/"]
 
 [[tool.mypy.overrides]]
-module = ["apscheduler.*", "faster_whisper.*"]
+module = ["apscheduler.*", "faster_whisper.*", "recurring_ical_events.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

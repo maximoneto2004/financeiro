@@ -11,6 +11,8 @@ export interface AgendaCalendar {
 export interface AgendaStatus {
   configured: boolean;
   connected: boolean;
+  source: "ics" | "google" | null;
+  ics_count: number;
   last_sync: string | null;
   redirect_uri: string;
   calendars: AgendaCalendar[];

@@ -350,7 +350,12 @@ tempo viram uma cobrança (troca de plano). Relatório mensal recortado pelo mê
 - `sync.py`: lista de agendas (as ocultas no Google começam desmarcadas) e eventos de 14 dias atrás
   a 90 à frente (`singleEvents=true`), recriados a cada sync (job a cada `AGENDA_SYNC_MINUTES`).
   Evento de dia inteiro: `end.date` exclusivo vira `end_date` inclusivo.
-- Relatórios: diário mostra a agenda de amanhã; semanal, a próxima semana.
+- Relatórios: diário mostra a agenda de amanhã; semanal, a próxima semana (nada se não conectada).
+- `ics.py` (recomendado, sem Google Cloud): `GOOGLE_CALENDAR_ICS_URLS` com o "endereço secreto
+  iCal" de cada agenda; `IcsClient` imita o `CalendarClient` (mesmo `sync_agenda`), expande
+  recorrências com `recurring-ical-events`, horário "flutuante" vira fuso local; agenda guardada
+  por hash do link (`ics:<sha256>`), link nunca em log, erro ou banco. Se houver link, ele vence
+  o OAuth (`sync.source`).
 
 **Hábitos e tarefas ✅** (`app/modules/habits`, migração 0014): `habits_habits` (alvo por dia,
 dias da semana em bitmask seg=bit 0, unidade), `habits_checkins` (contagem por dia, única por
@@ -390,8 +395,8 @@ Coisas que só ele pode fazer; o sistema segue funcionando sem elas.
 - **Renda em USD**: cadastrar valor e dia em Finanças › Painel (renda recorrente).
 - **UAZAPI** (relatórios no WhatsApp): preencher `UAZAPI_BASE_URL`, `UAZAPI_TOKEN`,
   `WHATSAPP_REPORT_NUMBER` no `.env`.
-- **Google Agenda**: criar o cliente OAuth "App para computador" no Google Cloud (passo a passo
-  na tela Agenda e no README), pôr `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` no `.env` e conectar.
+- **Google Agenda**: copiar o "Endereço secreto no formato iCal" de cada agenda para
+  `GOOGLE_CALENDAR_ICS_URLS` no `.env` (passo a passo na tela Agenda); OAuth é alternativa.
 - **IA**: instalar o Ollama e rodar `ollama pull qwen2.5:7b` (grátis), ou pôr a chave do
   Claude/OpenAI no `.env`.
 - **Inter PJ pela API** (se não voltar no Meu Pluggy): criar a integração no app Inter Empresas
