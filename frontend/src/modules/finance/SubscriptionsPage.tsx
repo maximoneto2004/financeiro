@@ -1,8 +1,35 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Badge, Button, Card, Empty, StatCard } from "../../components/ui";
+import { Donut } from "../../components/charts";
+import { Collapsible, Badge, Button, Empty, StatCard } from "../../components/ui";
+import { OTHERS, PALETTE, foldSlices } from "../../lib/chartTheme";
 import { formatBRL, formatDate, formatShortMonth } from "../../lib/format";
 import { api, type AiTool, type Owner, type RecurringCharge } from "./api";
+
+// Known groups keep their color; anything else follows, in alphabetical order.
+const GROUP_ORDER = ["IA", "Streaming", "Software"];
+
+function SplitCard({ charges, tools }: { charges: RecurringCharge[]; tools: AiTool[] }) {
+  const totals = new Map<string, number>();
+  const add = (group: string, cents: number) => totals.set(group, (totals.get(group) ?? 0) + cents);
+  tools.forEach((t) => add("IA", t.monthly_cents));
+  charges.forEach((c) => add(c.category ?? "Sem categoria", c.monthly_cents));
+  const extra = [...totals.keys()].filter((g) => !GROUP_ORDER.includes(g)).sort();
+  const order = [...GROUP_ORDER, ...extra];
+  const slices = foldSlices(
+    [...totals.entries()].map(([group, cents]) => ({
+      key: group,
+      label: group,
+      color: PALETTE[order.indexOf(group)] ?? OTHERS,
+      cents,
+    })),
+  );
+  return (
+    <Collapsible id="finance:subscriptions-split" title="Para onde vão as assinaturas">
+      <Donut slices={slices} centerLabel="por mês" emptyText="Nenhuma assinatura ativa." />
+    </Collapsible>
+  );
+}
 
 export function SubscriptionsPage({ owner }: { owner: Owner }) {
   const queryClient = useQueryClient();
@@ -15,7 +42,6 @@ export function SubscriptionsPage({ owner }: { owner: Owner }) {
       api.updateRecurring(key, body),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["recurring"] }),
   });
-  const [showInactive, setShowInactive] = useState(false);
 
   const data = recurring.data;
   if (!data)
@@ -48,9 +74,12 @@ export function SubscriptionsPage({ owner }: { owner: Owner }) {
         />
       </div>
 
-      {data.ai_tools.length > 0 && <AiToolsCard tools={data.ai_tools} />}
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <SplitCard charges={active} tools={data.ai_tools} />
+        {data.ai_tools.length > 0 && <AiToolsCard tools={data.ai_tools} />}
+      </div>
 
-      <Card title="Cobranças recorrentes">
+      <Collapsible id="finance:subscriptions-active" title="Cobranças recorrentes">
         <p className="mb-3 text-xs text-slate-500">
           Detectadas pelo histórico: mesmo estabelecimento, valor parecido e intervalo regular
           (semanal, mensal ou anual). Ignore o que não for assinatura; renomeie para facilitar.
@@ -60,21 +89,17 @@ export function SubscriptionsPage({ owner }: { owner: Owner }) {
         ) : (
           <ChargeList charges={active} onUpdate={(key, body) => update.mutate({ key, body })} />
         )}
-      </Card>
+      </Collapsible>
 
       {others.length > 0 && (
-        <Card
-          title={`Canceladas ou ignoradas (${others.length})`}
-          action={
-            <Button variant="ghost" onClick={() => setShowInactive(!showInactive)}>
-              {showInactive ? "Esconder" : "Mostrar"}
-            </Button>
-          }
+        <Collapsible
+          id="finance:subscriptions-inactive"
+          title="Canceladas ou ignoradas"
+          summary={`${others.length}`}
+          defaultOpen={false}
         >
-          {showInactive && (
-            <ChargeList charges={others} onUpdate={(key, body) => update.mutate({ key, body })} />
-          )}
-        </Card>
+          <ChargeList charges={others} onUpdate={(key, body) => update.mutate({ key, body })} />
+        </Collapsible>
       )}
     </div>
   );
@@ -161,7 +186,7 @@ function ChargeList({
 function AiToolsCard({ tools }: { tools: AiTool[] }) {
   const months = tools[0]?.months.map((m) => m.month) ?? [];
   return (
-    <Card title="Ferramentas de IA">
+    <Collapsible id="finance:subscriptions-ai" title="Ferramentas de IA">
       <p className="mb-3 text-xs text-slate-500">
         Tudo o que foi cobrado por ferramentas de IA, mês a mês, mesmo sem data fixa (créditos de
         API, várias cobranças no mês). A média usa os últimos 90 dias.
@@ -201,6 +226,6 @@ function AiToolsCard({ tools }: { tools: AiTool[] }) {
           </tbody>
         </table>
       </div>
-    </Card>
+    </Collapsible>
   );
 }

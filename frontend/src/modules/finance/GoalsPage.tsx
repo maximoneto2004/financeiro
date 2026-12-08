@@ -10,7 +10,7 @@ import {
   YAxis,
 } from "recharts";
 import { ProgressBar } from "../../components/Progress";
-import { Badge, Button, Card, Empty } from "../../components/ui";
+import { Collapsible, Badge, Button, Empty } from "../../components/ui";
 import { formatBRL, formatCompactBRL, formatDate } from "../../lib/format";
 import { centsToInput, parseMoney } from "../../lib/money";
 import { api, type GoalsOverview, type Owner } from "./api";
@@ -61,7 +61,11 @@ function NetWorthCard({ data }: { data: GoalsOverview }) {
   const history = nw.history.map(([day, value]) => ({ day: formatDate(day).slice(0, 5), value }));
 
   return (
-    <Card title="Patrimônio e níveis">
+    <Collapsible
+      id="finance:networth"
+      summary={formatBRL(nw.value_cents)}
+      title="Patrimônio e níveis"
+    >
       <div className="grid gap-6 lg:grid-cols-3">
         <div>
           <p className="text-sm text-slate-500">Patrimônio hoje</p>
@@ -166,7 +170,7 @@ function NetWorthCard({ data }: { data: GoalsOverview }) {
           </ResponsiveContainer>
         </div>
       )}
-    </Card>
+    </Collapsible>
   );
 }
 
@@ -185,7 +189,8 @@ function MonthlyGoalCard({ data }: { data: GoalsOverview }) {
   });
 
   return (
-    <Card
+    <Collapsible
+      id="finance:monthly-goals"
       title="Metas do mês"
       action={
         <Button variant="ghost" onClick={() => setEditing(!editing)}>
@@ -257,7 +262,7 @@ function MonthlyGoalCard({ data }: { data: GoalsOverview }) {
           </div>
         </div>
       )}
-    </Card>
+    </Collapsible>
   );
 }
 
@@ -286,7 +291,11 @@ function FundsCard({ data }: { data: GoalsOverview }) {
   const remove = useMutation({ mutationFn: api.deleteFund, onSuccess: invalidate });
 
   return (
-    <Card title="Reservas e fundos">
+    <Collapsible
+      id="finance:funds"
+      summary={formatBRL(data.funds.reduce((sum, f) => sum + f.balance_cents, 0))}
+      title="Reservas e fundos"
+    >
       {data.funds.length === 0 && (
         <p className="mb-3 text-sm text-slate-500">
           Separe dinheiro por objetivo: reserva de emergência, viagem, equipamento…
@@ -369,7 +378,7 @@ function FundsCard({ data }: { data: GoalsOverview }) {
           Criar
         </Button>
       </form>
-    </Card>
+    </Collapsible>
   );
 }
 
@@ -394,7 +403,7 @@ function AssetsCard() {
   const remove = useMutation({ mutationFn: api.deleteAsset, onSuccess: invalidate });
 
   return (
-    <Card title="Outros bens (entram no patrimônio)">
+    <Collapsible id="finance:assets" defaultOpen={false} title="Outros bens (entram no patrimônio)">
       <p className="mb-3 text-xs text-slate-500">
         Investimentos em outras corretoras, dinheiro guardado, carro… Os saldos das contas
         sincronizadas já entram sozinhos.
@@ -448,6 +457,6 @@ function AssetsCard() {
           Adicionar
         </Button>
       </form>
-    </Card>
+    </Collapsible>
   );
 }

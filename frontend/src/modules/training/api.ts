@@ -85,6 +85,7 @@ export interface Overview {
   medals: Medal[];
   goals: LoadGoal[];
   weeks: { week: string; workouts: number; volume_g: number }[];
+  muscle_split: { muscle_group: string; sets: number; volume_g: number }[];
   titles: string[];
   demo: boolean;
 }

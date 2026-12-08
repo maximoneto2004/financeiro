@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Donut } from "../../components/charts";
 import { ProgressBar } from "../../components/Progress";
-import { Badge, Button, Card, Empty, StatCard } from "../../components/ui";
+import { OTHERS, PALETTE } from "../../lib/chartTheme";
+import { Collapsible, Badge, Button, Empty, StatCard } from "../../components/ui";
 import { formatDate } from "../../lib/format";
 import { formatKg, formatTonnes, parseKg, trainingApi, type Overview } from "./api";
 
@@ -60,13 +62,44 @@ export function OverviewPage() {
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <WeeksCard data={data} />
-        <RecordsCard data={data} />
+        <MuscleCard data={data} />
       </div>
+      <RecordsCard data={data} />
       <GoalsCard data={data} />
       <MedalsCard data={data} />
       <RecentCard data={data} />
       <WeeklyTargetCard current={streak.target} />
     </div>
+  );
+}
+
+// Fixed color per muscle group (entity colors, validated palette order).
+const MUSCLE_ORDER = ["Peito", "Costas", "Pernas", "Ombros", "Bíceps", "Tríceps", "Core"];
+
+function MuscleCard({ data }: { data: Overview }) {
+  const slices = data.muscle_split.map((m) => {
+    const slot = MUSCLE_ORDER.indexOf(m.muscle_group);
+    return {
+      key: m.muscle_group,
+      label: m.muscle_group,
+      color: slot >= 0 ? PALETTE[slot] : OTHERS,
+      cents: m.sets,
+    };
+  });
+  const total = slices.reduce((sum, s) => sum + s.cents, 0);
+  return (
+    <Collapsible
+      id="training:muscles"
+      title="Séries por grupo muscular"
+      summary={`${total} séries em 30 dias`}
+    >
+      <Donut
+        slices={slices}
+        centerLabel="séries (30 dias)"
+        format={(n) => String(n)}
+        emptyText="Nenhum treino nos últimos 30 dias."
+      />
+    </Collapsible>
   );
 }
 
@@ -77,7 +110,7 @@ function WeeksCard({ data }: { data: Overview }) {
     volume: w.volume_g,
   }));
   return (
-    <Card title="Treinos por semana">
+    <Collapsible id="training:weeks" title="Treinos por semana">
       <div className="h-56" role="img" aria-label="Treinos por semana nas últimas 12 semanas">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={points} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
@@ -105,13 +138,13 @@ function WeeksCard({ data }: { data: Overview }) {
           </BarChart>
         </ResponsiveContainer>
       </div>
-    </Card>
+    </Collapsible>
   );
 }
 
 function RecordsCard({ data }: { data: Overview }) {
   return (
-    <Card title="Recordes recentes">
+    <Collapsible id="training:records" title="Recordes recentes">
       {data.records.length === 0 ? (
         <Empty>Os recordes aparecem a partir do segundo treino de cada exercício.</Empty>
       ) : (
@@ -137,7 +170,7 @@ function RecordsCard({ data }: { data: Overview }) {
           ))}
         </ul>
       )}
-    </Card>
+    </Collapsible>
   );
 }
 
@@ -163,7 +196,7 @@ function GoalsCard({ data }: { data: Overview }) {
   const remove = useMutation({ mutationFn: trainingApi.deleteGoal, onSuccess: refresh });
 
   return (
-    <Card title="Metas de carga">
+    <Collapsible id="training:goals" title="Metas de carga">
       {data.goals.length === 0 && (
         <p className="mb-3 text-sm text-slate-600">
           Defina uma carga para perseguir, por exemplo supino 100 kg x 1.
@@ -238,14 +271,19 @@ function GoalsCard({ data }: { data: Overview }) {
           Adicionar meta
         </Button>
       </form>
-    </Card>
+    </Collapsible>
   );
 }
 
 function MedalsCard({ data }: { data: Overview }) {
   const earned = data.medals.filter((m) => m.earned).length;
   return (
-    <Card title={`Medalhas (${earned} de ${data.medals.length})`}>
+    <Collapsible
+      id="training:medals"
+      defaultOpen={false}
+      summary={`${earned} de ${data.medals.length}`}
+      title="Medalhas"
+    >
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {data.medals.map((m) => (
           <li
@@ -263,7 +301,7 @@ function MedalsCard({ data }: { data: Overview }) {
           </li>
         ))}
       </ul>
-    </Card>
+    </Collapsible>
   );
 }
 
@@ -274,7 +312,7 @@ function RecentCard({ data }: { data: Overview }) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["training"] }),
   });
   return (
-    <Card title="Últimos treinos">
+    <Collapsible id="training:recent" title="Últimos treinos">
       {data.recent.length === 0 ? (
         <Empty>Nenhum treino ainda.</Empty>
       ) : (
@@ -305,7 +343,7 @@ function RecentCard({ data }: { data: Overview }) {
           ))}
         </ul>
       )}
-    </Card>
+    </Collapsible>
   );
 }
 
@@ -316,7 +354,12 @@ function WeeklyTargetCard({ current }: { current: number }) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["training"] }),
   });
   return (
-    <Card title="Meta semanal">
+    <Collapsible
+      id="training:target"
+      defaultOpen={false}
+      summary={`${current} por semana`}
+      title="Meta semanal"
+    >
       <label className="flex items-center gap-3 text-sm text-slate-600">
         Treinos por semana
         <select
@@ -331,6 +374,6 @@ function WeeklyTargetCard({ current }: { current: number }) {
           ))}
         </select>
       </label>
-    </Card>
+    </Collapsible>
   );
 }
