@@ -58,6 +58,9 @@ Contas do Máximo no módulo Finanças: Banco Inter PF, Banco Inter PJ (MEI) e P
   deixava o worker órfão) e mata a árvore de processos ao sair (`taskkill /T /F`).
 - Atalho da Área de Trabalho: `pythonw scripts/abrir.py` sobe tudo oculto se preciso (log em
   `data/logs/dev.log`) e abre o app em janela própria (`BROWSER_PATH`/`BROWSER_PROFILE` no `.env`).
+  Com `--background` só garante o servidor rodando, sem abrir nada: no PC do Máximo existe o
+  atalho "Meu Hub (servidor).lnk" em `shell:startup` com `pythonw scripts\abrir.py --background`,
+  para as syncs e relatórios agendados rodarem desde o login.
 - Checagem completa: `python scripts/check.py` ou `make check`.
 
 ## Convenções de dados

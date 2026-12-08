@@ -152,6 +152,13 @@ Quem tem `make` pode usar `make dev`, `make setup` e `make check`.
 Crie um atalho para `pythonw.exe C:\caminho\do\projeto\scripts\abrir.py`. Ele sobe o sistema
 em segundo plano (se ainda não estiver rodando) e abre o app numa janela própria do Chrome/Edge.
 
+### Iniciar junto com o Windows
+
+Para a sincronização diária e os relatórios no WhatsApp rodarem mesmo sem você abrir o app,
+aperte Win+R, digite `shell:startup` e, na pasta que abrir, crie um atalho para
+`pythonw.exe C:\caminho\do\projeto\scripts\abrir.py --background`. Com `--background` ele só
+sobe o servidor em segundo plano, sem abrir janela.
+
 ## Configuração
 
 Copie `.env.example` para `.env` e preencha. O `.env` nunca é versionado.

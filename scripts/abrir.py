@@ -5,6 +5,11 @@ Made for a desktop shortcut. On Windows, point the shortcut to:
     pythonw.exe C:\\caminho\\do\\projeto\\scripts\\abrir.py
 (`pythonw` runs without a console window.)
 
+With `--background` it only makes sure the hub is running and opens nothing. Use it to start
+the server when Windows starts (so the scheduled syncs and WhatsApp reports run even if you
+never open the app): press Win+R, type `shell:startup`, and in that folder create a shortcut to
+    pythonw.exe C:\caminho\do\projeto\scripts\abrir.py --background
+
 Optional settings in `.env`:
     BROWSER_PATH=C:/Program Files/Google/Chrome/Application/chrome.exe
     BROWSER_PROFILE=Profile 1      # Chrome/Edge profile folder name
@@ -107,6 +112,7 @@ def open_app(env: dict[str, str]) -> None:
 
 
 def main() -> None:
+    background = "--background" in sys.argv[1:]
     env = read_env()
     if not (responds(API_URL) and responds(APP_URL)):
         start_hidden()
@@ -115,7 +121,8 @@ def main() -> None:
             if responds(API_URL) and responds(APP_URL):
                 break
             time.sleep(1)
-    open_app(env)
+    if not background:
+        open_app(env)
 
 
 if __name__ == "__main__":
