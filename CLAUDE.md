@@ -382,6 +382,28 @@ dados (nenhum acoplamento no backend). Relatórios semanal/mensal abrem com "Des
 `Metric(..., highlight=True)` de cada módulo (`reports/service._with_highlights`, só com 2+
 módulos).
 
+**Painel consolidado e gráficos ✅** (`finance/analysis.py`, `GET /api/finance/analysis`):
+todas as contas juntas via `insights.base_query` (sem transferências internas nem fatura); no mês
+atual conta só até hoje (`insights.counted_end`, também no PF × PJ e nas metas do mês) e mostra à
+parte o que tem data futura. Origens das entradas (`income_source`, crédito em cartão = estorno,
+`OWNER_NAMES` = "Do próprio titular"), quem mandou (`counterparty`/`payer_name`: sem documento,
+pessoas abreviadas), gastos por categoria com filhas, por conta, calendário, dia da semana (12
+semanas), lugares (`_merchant`: marcas do dia a dia em `_EVERYDAY`, fora da detecção de
+assinaturas; `tidy_company`), tendência de 6 meses e observações. Frontend: `Tabs`,
+`Collapsible` (estado em localStorage via `lib/storage.ts`), `ExpandableRow`,
+`components/charts.tsx` (`Donut` com legenda-tabela e container query, `FlowChart` sankey,
+`SpendingCalendar`), `lib/chartTheme.ts` (paleta validada, rampa azul, `foldSlices`,
+`paddedDomain`). Mesmo padrão em Treino (séries por grupo muscular), Assinaturas, Metas,
+Alimentação (macros e refeições) e Diário.
+
+**Relatórios elaborados ✅**: página 128 × 228 mm (celular); blocos novos `Columns`, `Donut`,
+`Grid`, `Score`; `Metric.score` (0–100) por módulo e `Note.alert`. `service._overview` monta Nota
+(média das áreas vs período anterior, `previous_period`), Atenção (até 3 alertas, ruins primeiro)
+e Destaques. Finanças: semanal com colunas diárias vs média de 8 semanas, "pode gastar por dia",
+categorias que subiram; mensal com 12 meses vs média de 6, roscas, maiores altas/quedas, ritmo
+até a próxima meta de patrimônio e cobranças do próximo mês. Hábitos com grade da semana,
+Alimentação com calorias por dia, Treino com treinos por semana (módulo some se nunca usado).
+
 **Próximo passo:** testar tudo no PC; depois, ideias do item 14 (multiusuário) ou o que o
 Máximo pedir.
 
@@ -392,6 +414,8 @@ Coisas que só ele pode fazer; o sistema segue funcionando sem elas.
 - **Inter PJ** não apareceu no Meu Pluggy: tentar conectar de novo; enquanto isso dá para criar a
   conta em Finanças › Importar e importar o OFX do Inter PJ; ou usar a API do Inter (Fase 8,
   precisa do certificado da conta PJ).
+- **Seu nome em `OWNER_NAMES`** (`.env`): separa como "Do próprio titular" os Pix que vêm de
+  você mesmo (por exemplo, da conta PJ ainda não conectada).
 - **Renda em USD**: cadastrar valor e dia em Finanças › Painel (renda recorrente).
 - **UAZAPI** (relatórios no WhatsApp): preencher `UAZAPI_BASE_URL`, `UAZAPI_TOKEN`,
   `WHATSAPP_REPORT_NUMBER` no `.env`.

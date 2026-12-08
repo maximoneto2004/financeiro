@@ -21,7 +21,14 @@ ficam num banco SQLite na sua máquina e o servidor escuta apenas em `127.0.0.1`
 - Detecta transferências entre suas próprias contas e não conta como gasto.
 - No cartão de crédito, conta as compras e não o pagamento da fatura.
 - Categoriza em camadas: suas regras, a categoria do banco, ou "A categorizar".
-- Dashboard, orçamento por categoria, previsão de fechamento do mês e limite para delivery.
+- Painel em abas (Resumo, Entradas, Gastos, Padrões, Previsão) com todas as contas juntas, sem o
+  dinheiro que você move entre contas suas: roscas de origem das entradas e de destino dos gastos
+  (clique numa categoria para ver as subcategorias), fluxo entradas → categorias → sobrou,
+  calendário de gastos, gasto por dia da semana, lugares onde mais gastou e observações
+  automáticas. Os cards abrem e fecham pela seta e lembram como você deixou.
+- Pix vindos de você mesmo (por exemplo, da conta PJ ainda não conectada) aparecem separados se
+  você puser seu nome em `OWNER_NAMES` no `.env`.
+- Orçamento por categoria, previsão de fechamento do mês e limite para delivery.
 - Metas de patrimônio e metas mensais (quanto gastar, quanto guardar, reservas).
 - Detecção de assinaturas e cobranças recorrentes, com destaque para ferramentas de IA.
 - Renda recorrente em dólar convertida pela cotação PTAX do Banco Central.
@@ -99,8 +106,16 @@ texto.
 
 A página inicial junta um cartão por módulo ligado: dinheiro do mês e previsão, agenda do dia,
 hábitos para marcar, tarefas que vencem, treinos da semana, calorias do dia, metas que precisam
-de atenção, documentos vencendo e o humor do dia. Os relatórios semanal e mensal abrem com os
-**destaques** de todos os módulos.
+de atenção, documentos vencendo e o humor do dia.
+
+## Relatórios
+
+Os PDFs têm páginas no formato de celular, para ler direto no WhatsApp. O semanal e o mensal
+abrem com uma **nota de 0 a 100** (média das áreas, comparada com o período anterior), até 3
+alertas e os **destaques** de cada módulo. Depois vêm gráficos: gasto de cada dia contra a média
+de 8 semanas, 12 meses contra a média de 6, roscas de entradas e gastos, categorias que mais
+subiram e caíram, grade dos hábitos na semana, calorias por dia contra a meta, treinos por
+semana, quando a próxima meta de patrimônio deve chegar e as cobranças do próximo mês.
 
 O andamento está em [`CLAUDE.md`](CLAUDE.md#status).
 
