@@ -51,6 +51,7 @@ def report_sections(session: Session, ctx: ReportContext) -> list[Section]:
                         f"{good} de {len(active)}",
                         tone="good" if good == len(active) else "neutral",
                         highlight=True,
+                        score=round(100 * good / len(active)),
                     ),
                     Metric("Concluídas no período", str(len(finished))),
                 ]

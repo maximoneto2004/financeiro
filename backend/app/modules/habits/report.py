@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
@@ -15,6 +15,8 @@ from app.reports.blocks import (
     Bar,
     Bars,
     Block,
+    Grid,
+    GridRow,
     Metric,
     Metrics,
     Note,
@@ -42,6 +44,33 @@ def _open_tasks_block(session: Session, ctx: ReportContext) -> Table | None:
         when = "atrasada" if t.due_date < ctx.end else f"{t.due_date:%d/%m}"
         rows.append([when, t.title])
     return Table(["Prazo", "Tarefa"], rows, "LL")
+
+
+WEEKDAY_SHORT = ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
+
+
+def _week_grid(habits: list[Habit], counts: dict[int, dict[date, int]], ctx: ReportContext) -> Grid:
+    days = [ctx.start + timedelta(days=i) for i in range(ctx.days)]
+    rows = []
+    for h in habits:
+        cells = []
+        done = sched = 0
+        for day in days:
+            n = counts[h.id].get(day, 0)
+            if day > ctx.today:
+                cells.append("none")
+            elif not h.scheduled(day):
+                cells.append("off")
+            else:
+                sched += 1
+                if n >= h.target:
+                    done += 1
+                    cells.append("done")
+                else:
+                    cells.append("partial" if n else "miss")
+        if sched:
+            rows.append(GridRow(h.name, cells, f"{done}/{sched}"))
+    return Grid([WEEKDAY_SHORT[d.weekday()] for d in days], rows)
 
 
 def report_sections(session: Session, ctx: ReportContext) -> list[Section]:
@@ -92,12 +121,20 @@ def report_sections(session: Session, ctx: ReportContext) -> list[Section]:
                         f"{rate}%",
                         tone="good" if rate >= 80 else "neutral",
                         highlight=True,
+                        score=rate,
                     )
                 ]
                 if best[0]:
                     items.append(Metric("Maior sequência", f"{best[0]} dias", best[1]))
                 blocks.append(Metrics(items))
-                blocks.append(Bars(bars))
+                if ctx.kind is ReportKind.WEEKLY:
+                    blocks.append(_week_grid(habits, counts, ctx))
+                else:
+                    blocks.append(Bars(bars))
+                    if rate < 50:
+                        blocks.append(
+                            Note(f"Hábitos em {rate}% no mês.", tone="warning", alert=True)
+                        )
 
     if ctx.kind is not ReportKind.DAILY:
         tz = ZoneInfo(get_settings().timezone)

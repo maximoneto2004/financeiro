@@ -43,6 +43,9 @@ from app.modules.finance.recurring import ai_spending, detect_recurring
 from app.reports.blocks import (
     Bar,
     Bars,
+    Column,
+    Columns,
+    Donut,
     Metric,
     Metrics,
     Note,
@@ -50,6 +53,7 @@ from app.reports.blocks import (
     ReportContext,
     ReportKind,
     Section,
+    Slice,
     Table,
 )
 
@@ -228,7 +232,7 @@ def _delivery(session: Session, ctx: ReportContext, month_start: date, month_end
             )
         )
         if share > 100:
-            blocks.append(Note("Limite do delivery estourado neste mês.", tone="bad"))
+            blocks.append(Note("Limite do delivery estourado neste mês.", tone="bad", alert=True))
     elif ctx.kind is ReportKind.MONTHLY:
         blocks.append(
             Note(
@@ -249,11 +253,16 @@ def _budget_alerts(session: Session, month: str) -> list[Note]:
                     f"{line.category_name}: {brl(line.spent_cents)} de {brl(line.limit_cents)} "
                     f"({line.share}%), orçamento estourado.",
                     tone="bad",
+                    alert=True,
                 )
             )
         elif line.status == "warning":
             notes.append(
-                Note(f"{line.category_name}: {line.share}% do orçamento usado.", tone="warning")
+                Note(
+                    f"{line.category_name}: {line.share}% do orçamento usado.",
+                    tone="warning",
+                    alert=True,
+                )
             )
     return notes
 
@@ -306,25 +315,70 @@ def _daily(session: Session, ctx: ReportContext) -> list[Section]:
 # -- weekly -----------------------------------------------------------------------------------
 
 
+WEEKDAY_SHORT = ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
+
+
+def _ratio_score(value: int, reference: int) -> int:
+    """100 when spending is at or under 90% of the reference, 0 at 150% or more."""
+    if reference <= 0:
+        return 70 if value == 0 else 50
+    ratio = value / reference
+    return max(0, min(100, round(100 * (1.5 - ratio) / 0.6)))
+
+
 def _weekly(session: Session, ctx: ReportContext) -> list[Section]:
     prev = (ctx.start - timedelta(days=7), ctx.start)
     income, expense = totals(session, ALL, ctx.start, ctx.end)
     _, prev_expense = totals(session, ALL, *prev)
+    _, eight = totals(session, ALL, ctx.start - timedelta(weeks=8), ctx.start)
+    avg_week = eight // 8
     last = ctx.end - timedelta(days=1)
     m_start, m_end = month_bounds(last.year, last.month)
     goal = monthly_goal_status(session, month_label(last), ALL)
+    fc = forecast(session, ALL, last.year, last.month, last, [])
 
-    summary = Section(
-        "Resumo da semana",
-        [
-            Metrics(
-                [
-                    Metric("Gastos", brl(expense), change(expense, prev_expense), highlight=True),
-                    Metric("Entradas", brl(income)),
-                    Metric("Média por dia", brl(expense // 7)),
-                ]
+    metrics = [
+        Metric(
+            "Gastos",
+            brl(expense),
+            f"média de 8 semanas: {brl(avg_week)}" if avg_week else change(expense, prev_expense),
+            tone="bad" if avg_week and expense > avg_week * 1.1 else "neutral",
+            highlight=True,
+            score=_ratio_score(expense, avg_week),
+        ),
+        Metric("Entradas", brl(income), tone="good" if income else "neutral"),
+        Metric("Média por dia", brl(expense // 7)),
+        Metric(
+            "Previsão do mês",
+            brl(fc.projected_expense_cents),
+            f"saldo previsto {brl(fc.projected_balance_cents)}",
+        ),
+    ]
+    if goal.max_spend_cents:
+        days_left = (m_end - last).days - 1
+        room = goal.max_spend_cents - goal.spent_cents
+        if days_left > 0:
+            metrics.append(
+                Metric(
+                    "Pode gastar por dia",
+                    brl(max(room, 0) // days_left),
+                    f"até o fim do mês ({days_left} dias)",
+                    tone="bad" if room < 0 else "good",
+                )
             )
-        ],
+    summary = Section("Dinheiro na semana", [Metrics(metrics)])
+
+    daily = []
+    for i in range(7):
+        day = ctx.start + timedelta(days=i)
+        _, spent = totals(session, ALL, day, day + timedelta(days=1))
+        daily.append(Column(WEEKDAY_SHORT[day.weekday()], spent, _short(spent)))
+    summary.blocks.append(
+        Columns(
+            daily,
+            reference=eight // 56 or None,
+            reference_label=f"média diária das últimas 8 semanas: {brl(eight // 56)}",
+        )
     )
     if goal.max_spend_cents and goal.spend_share is not None:
         summary.blocks.append(
@@ -335,12 +389,33 @@ def _weekly(session: Session, ctx: ReportContext) -> list[Section]:
             )
         )
     summary.blocks.extend(_budget_alerts(session, month_label(last)))
+    if avg_week and expense > avg_week * 1.3:
+        summary.blocks.append(
+            Note(
+                f"Semana {round(100 * expense / avg_week) - 100}% acima da média das últimas "
+                "8 semanas.",
+                tone="warning",
+                alert=True,
+            )
+        )
 
+    cats = expenses_by_category(session, ALL, ctx.start, ctx.end, prev)
     categories = Section(
         "Por categoria", [_category_bars(session, ctx.start, ctx.end, prev, month=None)]
     )
+    risers = sorted(
+        (c for c in cats if c.amount_cents - c.previous_cents > 5000),
+        key=lambda c: c.previous_cents - c.amount_cents,
+    )[:3]
+    for c in risers:
+        categories.blocks.append(
+            Note(
+                f"{c.name} subiu {brl(c.amount_cents - c.previous_cents)} vs semana anterior.",
+                tone="warning",
+            )
+        )
     top = _transactions(session, ctx.start, ctx.end, limit=5, expenses_only=True)
-    biggest = Section("Maiores gastos", [_tx_table(top) if top else Note("Nenhum gasto.")])
+    biggest = Section("5 maiores gastos", [_tx_table(top) if top else Note("Nenhum gasto.")])
 
     upcoming = [
         c
@@ -362,7 +437,33 @@ def _weekly(session: Session, ctx: ReportContext) -> list[Section]:
     return [summary, categories, biggest, _delivery(session, ctx, m_start, m_end), charges]
 
 
+def _short(cents: int) -> str:
+    """Compact money for chart labels: 1234567 -> "12,3k", 45600 -> "456"."""
+    reais = cents / 100
+    if reais >= 1000:
+        return f"{reais / 1000:.1f}k".replace(".", ",")
+    return f"{reais:.0f}" if reais else ""
+
+
 # -- monthly ----------------------------------------------------------------------------------
+
+
+def _savings_score(rate: int | None) -> int:
+    """Savings rate -> 0-100: 30%+ saved is 100, spending 10% more than came in is 0."""
+    if rate is None:
+        return 50
+    return max(0, min(100, round((rate + 10) * 100 / 40)))
+
+
+MONTHS_SHORT = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
+
+
+def _fold(slices: list[Slice], keep: int = 6) -> list[Slice]:
+    slices = [s for s in slices if s.value > 0]
+    if len(slices) <= keep + 1:
+        return slices
+    rest = sum(s.value for s in slices[keep:])
+    return [*slices[:keep], Slice("Outras", rest, brl(rest), "#cbd5e1")]
 
 
 def _monthly(session: Session, ctx: ReportContext) -> list[Section]:
@@ -374,25 +475,57 @@ def _monthly(session: Session, ctx: ReportContext) -> list[Section]:
     p_income, p_expense = totals(session, ALL, *prev)
     net = income - expense
     rate = round(net * 100 / income) if income > 0 else None
+    from app.modules.finance.analysis import analyze  # analysis imports this module
+
+    a = analyze(session, ALL, start.year, start.month, ctx.today)
+
+    history: list[tuple[int, int, int]] = []  # (month index, income, expense), oldest first
+    for back in range(11, -1, -1):
+        y, m = shift_month(start.year, start.month, -back)
+        i, e = totals(session, ALL, *month_bounds(y, m))
+        history.append((m, i, e))
+    six = [e for _, _, e in history[-7:-1] if e] or [0]
+    avg6 = sum(six) // len(six)
 
     overview = Section(
-        "Visão geral",
+        "Fechamento",
         [
             Metrics(
                 [
                     Metric("Entradas", brl(income), change(income, p_income), tone="good"),
-                    Metric("Gastos", brl(expense), change(expense, p_expense), tone="bad"),
+                    Metric(
+                        "Gastos",
+                        brl(expense),
+                        f"média de 6 meses: {brl(avg6)}" if avg6 else change(expense, p_expense),
+                        tone="bad" if avg6 and expense > avg6 * 1.1 else "neutral",
+                    ),
                     Metric(
                         "Sobrou",
                         brl(net),
                         f"{rate}% das entradas" if rate is not None else None,
                         tone="good" if net >= 0 else "bad",
                         highlight=True,
+                        score=_savings_score(rate),
                     ),
+                    Metric("Mês anterior", brl(p_income - p_expense), "o que sobrou"),
                 ]
             )
         ],
     )
+    sentences = [i.text for i in a.insights[:3]]
+    if sentences:
+        overview.blocks.append(Note(" ".join(sentences)))
+    overview.blocks.append(
+        Columns(
+            [Column(MONTHS_SHORT[m - 1], e, _short(e)) for m, _, e in history],
+            reference=avg6 or None,
+            reference_label=f"média de gastos dos 6 meses anteriores: {brl(avg6)}",
+        )
+    )
+    if net < 0:
+        overview.blocks.append(
+            Note(f"Gastou {brl(-net)} a mais do que entrou.", tone="bad", alert=True)
+        )
     goal = monthly_goal_status(session, month, ALL)
     if goal.max_spend_cents and goal.spend_share is not None:
         overview.blocks.append(
@@ -411,30 +544,93 @@ def _monthly(session: Session, ctx: ReportContext) -> list[Section]:
             )
         )
 
+    flows = Section("De onde veio e para onde foi")
+    sources = _fold([Slice(s.label, s.cents, brl(s.cents), s.color) for s in a.income_sources])
+    if sources:
+        flows.blocks.append(Donut(sources, brl(a.income_cents), "entradas"))
+    spent = _fold([Slice(e.label, e.cents, brl(e.cents), e.color) for e in a.expenses])
+    if spent:
+        flows.blocks.append(Donut(spent, brl(a.expense_cents), "gastos"))
+
     owners = []
     for owner in (OwnerFilter.PF, OwnerFilter.PJ):
         o_income, o_expense = totals(session, owner, start, end)
         owners.append(Metric(f"{owner.value}: entradas", brl(o_income)))
         owners.append(Metric(f"{owner.value}: gastos", brl(o_expense)))
-        owners.append(Metric(f"{owner.value}: saldo", brl(o_income - o_expense)))
     pf_pj = Section("PF x PJ", [Metrics(owners)])
 
     categories = Section(
-        "Gastos por categoria (linha = orçamento)",
+        "Categorias (linha = orçamento)",
         [_category_bars(session, start, end, prev, month=month)],
     )
-    budget_notes = _budget_alerts(session, month)
-    if budget_notes:
-        categories.blocks.extend(budget_notes)
+    categories.blocks.extend(_budget_alerts(session, month))
+    moves = [e for e in a.expenses if e.previous_cents or e.cents]
+    up = sorted(moves, key=lambda e: e.previous_cents - e.cents)[:3]
+    down = sorted(moves, key=lambda e: e.cents - e.previous_cents)[:3]
+    rows = [
+        [e.label, brl(e.previous_cents), brl(e.cents), f"+{brl(e.cents - e.previous_cents)}"]
+        for e in up
+        if e.cents > e.previous_cents
+    ] + [
+        [e.label, brl(e.previous_cents), brl(e.cents), f"-{brl(e.previous_cents - e.cents)}"]
+        for e in down
+        if e.cents < e.previous_cents
+    ]
+    if rows:
+        categories.blocks.append(
+            Table(["Mais subiram e caíram", "Antes", "Agora", "Dif."], rows, "LRRR")
+        )
 
-    sections = [overview, pf_pj, categories, _delivery(session, ctx, start, end)]
+    sections = [overview, flows, categories, pf_pj, _delivery(session, ctx, start, end)]
     sections.append(_income_section(session, start))
     as_of = min(ctx.today, ctx.end - timedelta(days=1))
     sections.append(_subscriptions_section(session, as_of))
-    sections.append(_net_worth_section(session, ctx.today, as_of))
+    nw = _net_worth_section(session, ctx.today, as_of)
+    pace = sum(i - e for _, i, e in history[-3:]) // 3
+    status = net_worth_status(session, ctx.today)
+    if status.next_goal and pace > 0 and as_of >= ctx.today - timedelta(days=1):
+        missing = max(0, status.next_goal.target_cents - status.value_cents)
+        months = -(-missing // pace)
+        nw.blocks.append(
+            Note(
+                f"No ritmo dos últimos 3 meses (sobrando {brl(pace)} por mês), "
+                f"“{status.next_goal.name}” chega em cerca de {months} "
+                f"{'mês' if months == 1 else 'meses'}.",
+                tone="good",
+            )
+        )
+    sections.append(nw)
+    sections.append(_next_month(session, end))
     top = _transactions(session, start, end, limit=10, expenses_only=True)
     sections.append(Section("Maiores gastos", [_tx_table(top) if top else Note("Nenhum gasto.")]))
     return [s for s in sections if s.blocks]
+
+
+def _next_month(session: Session, start: date) -> Section:
+    y, m = start.year, start.month
+    _, end = month_bounds(y, m)
+    upcoming = sorted(
+        (
+            c
+            for c in detect_recurring(session)
+            if c.active and not c.ignored and start <= c.next_date < end
+        ),
+        key=lambda c: c.next_date,
+    )
+    if not upcoming:
+        return Section("Próximo mês")
+    total = sum(c.average_cents for c in upcoming)
+    return Section(
+        "Próximo mês: cobranças previstas",
+        [
+            Table(
+                ["Dia", "Cobrança", "Valor"],
+                [[f"{c.next_date:%d/%m}", c.name, brl(c.average_cents)] for c in upcoming],
+                align="LLR",
+            ),
+            Note(f"Total previsto: {brl(total)}."),
+        ],
+    )
 
 
 def _income_section(session: Session, start: date) -> Section:

@@ -39,6 +39,8 @@ class Metric:
     hint: str | None = None
     tone: str = "neutral"  # neutral | good | bad | accent
     highlight: bool = False  # also shown in the cross-module "Destaques" of the period
+    # 0-100: how well this area went in the period; the report score averages these.
+    score: int | None = None
 
 
 @dataclass
@@ -70,7 +72,61 @@ class Table:
 @dataclass
 class Note:
     text: str
+    tone: str = "neutral"  # neutral | good | bad | warning
+    alert: bool = False  # also a candidate for the "Atenção" list at the top
+
+
+@dataclass
+class Column:
+    label: str
+    value: int
+    text: str = ""  # printed above the column ("" = nothing)
     tone: str = "neutral"
+
+
+@dataclass
+class Columns:
+    """Vertical bars (days of the week, months). `reference` draws a dashed line (an average)."""
+
+    items: list[Column]
+    reference: int | None = None
+    reference_label: str = ""
+
+
+@dataclass
+class Slice:
+    label: str
+    value: int
+    text: str
+    color: str  # hex
+
+
+@dataclass
+class Donut:
+    slices: list[Slice]
+    center: str
+    center_hint: str = ""
+
+
+@dataclass
+class GridRow:
+    label: str
+    cells: list[str]  # "done" | "partial" | "miss" | "off" (not scheduled) | "none"
+    text: str = ""
+
+
+@dataclass
+class Grid:
+    columns: list[str]
+    rows: list[GridRow]
+
+
+@dataclass
+class Score:
+    value: int  # 0-100
+    previous: int | None
+    summary: str
+    parts: list[tuple[str, int]] = field(default_factory=list)  # (area, score)
 
 
 @dataclass
@@ -80,7 +136,7 @@ class Progress:
     text: str
 
 
-Block = Metrics | Bars | Table | Note | Progress
+Block = Metrics | Bars | Table | Note | Progress | Columns | Donut | Grid | Score
 
 
 @dataclass

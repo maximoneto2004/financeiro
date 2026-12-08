@@ -2,13 +2,23 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
 from app.modules.training import stats
 from app.modules.training.models import Workout
-from app.reports.blocks import Metric, Metrics, Note, ReportContext, ReportKind, Section, Table
+from app.reports.blocks import (
+    Column,
+    Columns,
+    Metric,
+    Metrics,
+    Note,
+    ReportContext,
+    ReportKind,
+    Section,
+    Table,
+)
 
 
 def _in(workouts: list[Workout], start: date, end: date) -> list[Workout]:
@@ -39,7 +49,7 @@ def grouped_records(recs: list[stats.Record]) -> list[tuple[stats.Record, str]]:
 def report_sections(session: Session, ctx: ReportContext) -> list[Section]:
     last_day = ctx.end.fromordinal(ctx.end.toordinal() - 1)
     workouts = stats.load_workouts(session, until=last_day)
-    if any(w.demo for w in workouts):
+    if not workouts or any(w.demo for w in workouts):
         return []  # fictitious demonstration workouts never go into a report
     period = _in(workouts, ctx.start, ctx.end)
     recs = grouped_records(
@@ -58,20 +68,44 @@ def report_sections(session: Session, ctx: ReportContext) -> list[Section]:
         return [Section("Treino de hoje", list(blocks))]
 
     streak = stats.streak(workouts, stats.weekly_target(session), last_day)
+    expected = max(1, round(streak.target * ctx.days / 7))
     metrics = Metrics(
         [
             Metric(
                 "Treinos",
                 str(len(period)),
-                f"meta {streak.target}/semana" if ctx.kind is ReportKind.WEEKLY else None,
+                f"meta {expected}" if ctx.kind is ReportKind.WEEKLY else f"meta ~{expected}",
                 highlight=True,
+                score=min(100, round(100 * len(period) / expected)),
             ),
             Metric("Volume", _tonnes(_volume(period))),
             Metric("Recordes", str(len(recs)), tone="good" if recs else "neutral"),
             Metric("Sequência", f"{streak.current_weeks} sem.", f"melhor: {streak.best_weeks}"),
         ]
     )
-    section_blocks: list[Metrics | Table | Note] = [metrics]
+    section_blocks: list[Metrics | Table | Note | Columns] = [metrics]
+    if ctx.kind is ReportKind.MONTHLY and workouts:
+        weeks = []
+        week = stats.week_start(ctx.start)
+        while week < ctx.end:
+            n = len(_in(workouts, week, week + timedelta(days=7)))
+            weeks.append(Column(f"{week:%d/%m}", n, str(n) if n else ""))
+            week += timedelta(days=7)
+        section_blocks.append(
+            Columns(
+                weeks,
+                reference=streak.target,
+                reference_label=f"meta: {streak.target} treinos por semana",
+            )
+        )
+    if len(period) < expected * 0.5:
+        section_blocks.append(
+            Note(
+                f"Só {len(period)} de {expected} treinos previstos no período.",
+                tone="warning",
+                alert=True,
+            )
+        )
     if recs:
         section_blocks.append(
             Table(

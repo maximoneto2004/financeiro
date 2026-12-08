@@ -32,6 +32,7 @@ def report_sections(session: Session, ctx: ReportContext) -> list[Section]:
                 MOODS[round(avg)],
                 tone,
                 highlight=True,
+                score=round((avg - 1) * 25),
             )
         )
     if energies:

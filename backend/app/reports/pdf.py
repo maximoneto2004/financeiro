@@ -1,10 +1,27 @@
-"""Draw a report as an A4 PDF with fpdf2 (pure Python, works offline on any OS)."""
+"""Draw a report as a PDF with fpdf2 (pure Python, works offline on any OS).
+
+Pages are phone-shaped (narrow and tall) because reports are read on WhatsApp."""
 
 from __future__ import annotations
 
 from fpdf import FPDF
 
-from app.reports.blocks import Bars, Block, Metrics, Note, Progress, Section, Table
+from app.reports.blocks import (
+    Bars,
+    Block,
+    Columns,
+    Donut,
+    Grid,
+    Metrics,
+    Note,
+    Progress,
+    Score,
+    Section,
+    Table,
+)
+
+PAGE = (128.0, 228.0)  # mm, about the proportion of a phone screen
+MARGIN = 9.0
 
 INK = (24, 24, 27)
 MUTED = (113, 113, 122)
@@ -42,10 +59,10 @@ def clean(text: str) -> str:
 
 class ReportPDF(FPDF):
     def __init__(self, app_name: str, title: str, subtitle: str) -> None:
-        super().__init__(format="A4")
+        super().__init__(format=PAGE)
         self.app_name, self.report_title, self.subtitle = app_name, title, subtitle
-        self.set_auto_page_break(auto=True, margin=16)
-        self.set_margins(16, 16, 16)
+        self.set_auto_page_break(auto=True, margin=14)
+        self.set_margins(MARGIN, MARGIN, MARGIN)
 
     def header(self) -> None:
         if self.page_no() == 1:
@@ -105,12 +122,20 @@ def _block(pdf: ReportPDF, block: Block) -> None:
         _table(pdf, block)
     elif isinstance(block, Progress):
         _progress(pdf, block)
+    elif isinstance(block, Columns):
+        _columns(pdf, block)
+    elif isinstance(block, Donut):
+        _donut(pdf, block)
+    elif isinstance(block, Grid):
+        _grid(pdf, block)
+    elif isinstance(block, Score):
+        _score(pdf, block)
     else:
         _note(pdf, block)
 
 
 def _metrics(pdf: ReportPDF, block: Metrics) -> None:
-    per_row = 3
+    per_row = 2
     width = (pdf.w - pdf.l_margin - pdf.r_margin) / per_row
     for start in range(0, len(block.items), per_row):
         row = block.items[start : start + per_row]
@@ -139,7 +164,8 @@ def _metrics(pdf: ReportPDF, block: Metrics) -> None:
 def _bars(pdf: ReportPDF, block: Bars) -> None:
     if not block.items:
         return
-    label_w, text_w = 52.0, 40.0
+    content = pdf.w - pdf.l_margin - pdf.r_margin
+    label_w, text_w = content * 0.36, 28.0
     track = pdf.w - pdf.l_margin - pdf.r_margin - label_w - text_w - 4
     top = max(max(b.value, b.marker or 0) for b in block.items) or 1
     for bar in block.items:
@@ -149,7 +175,7 @@ def _bars(pdf: ReportPDF, block: Bars) -> None:
         pdf.set_font("helvetica", "", 9)
         pdf.set_text_color(*INK)
         pdf.set_xy(pdf.l_margin, y)
-        pdf.cell(label_w, 6, clean(bar.label)[:34])
+        pdf.cell(label_w, 6, _fit(pdf, clean(bar.label), label_w - 1.5))
         x0 = pdf.l_margin + label_w
         pdf.set_fill_color(244, 244, 245)
         pdf.rect(x0, y + 1.5, track, 3, style="F")
@@ -182,7 +208,7 @@ def _table(pdf: ReportPDF, block: Table) -> None:
     total = pdf.w - pdf.l_margin - pdf.r_margin
     n = len(block.columns)
     # The first text column takes the remaining width.
-    narrow = 30.0
+    narrow = 22.0
     widths = [narrow] * n
     wide = max(range(n), key=lambda i: max(len(r[i]) for r in block.rows))
     widths[wide] = total - narrow * (n - 1)
@@ -230,6 +256,212 @@ def _progress(pdf: ReportPDF, block: Progress) -> None:
 
 def _note(pdf: ReportPDF, block: Note) -> None:
     pdf.set_font("helvetica", "", 9)
-    color = MUTED if block.tone == "neutral" else TONES.get(block.tone, MUTED)
-    pdf.set_text_color(*color)
-    pdf.multi_cell(0, 5, clean(block.text), new_x="LMARGIN", new_y="NEXT")
+    if block.tone == "neutral":
+        pdf.set_text_color(*MUTED)
+        pdf.multi_cell(0, 5, clean(block.text), align="L", new_x="LMARGIN", new_y="NEXT")
+        return
+    color = TONES.get(block.tone, MUTED)
+    y = pdf.get_y()
+    pdf.set_x(pdf.l_margin + 3)
+    pdf.set_text_color(*INK)
+    pdf.multi_cell(0, 5, clean(block.text), align="L", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_fill_color(*color)
+    pdf.rect(pdf.l_margin, y + 0.6, 1.2, max(pdf.get_y() - y - 1.2, 3.5), style="F")
+
+
+def _hex(color: str) -> tuple[int, int, int]:
+    color = color.lstrip("#")
+    return int(color[0:2], 16), int(color[2:4], 16), int(color[4:6], 16)
+
+
+def _columns(pdf: ReportPDF, block: Columns) -> None:
+    if not block.items:
+        return
+    height, label_h, value_h = 32.0, 5.0, 4.0
+    if pdf.get_y() > pdf.h - (height + label_h + value_h + 18):
+        pdf.add_page()
+    top_y = pdf.get_y() + value_h
+    base_y = top_y + height
+    width = pdf.w - pdf.l_margin - pdf.r_margin
+    slot = width / len(block.items)
+    bar_w = min(slot * 0.62, 12.0)
+    top = max([c.value for c in block.items] + [block.reference or 0]) or 1
+    pdf.set_draw_color(*RULE)
+    pdf.line(pdf.l_margin, base_y, pdf.l_margin + width, base_y)
+    for i, col in enumerate(block.items):
+        x = pdf.l_margin + i * slot + (slot - bar_w) / 2
+        h = height * max(col.value, 0) / top
+        if h > 0:
+            pdf.set_fill_color(*TONES.get(col.tone, TONES["neutral"]))
+            pdf.rect(x, base_y - max(h, 0.6), bar_w, max(h, 0.6), style="F")
+        if col.text:
+            pdf.set_font("helvetica", "", 6.5)
+            pdf.set_text_color(*MUTED)
+            pdf.set_xy(pdf.l_margin + i * slot, base_y - h - value_h)
+            pdf.cell(slot, value_h, clean(col.text), align="C")
+        pdf.set_font("helvetica", "", 7.5)
+        pdf.set_text_color(*INK)
+        pdf.set_xy(pdf.l_margin + i * slot, base_y + 0.8)
+        pdf.cell(slot, label_h - 0.8, clean(col.label), align="C")
+    if block.reference:
+        ry = base_y - height * block.reference / top
+        pdf.set_draw_color(*MUTED)
+        pdf.set_dash_pattern(dash=1, gap=1)
+        pdf.line(pdf.l_margin, ry, pdf.l_margin + width, ry)
+        if block.reference_label:  # legend under the chart, never over the bars
+            ly = base_y + label_h + 2.5
+            pdf.line(pdf.l_margin, ly, pdf.l_margin + 6, ly)
+            pdf.set_font("helvetica", "", 7)
+            pdf.set_text_color(*MUTED)
+            pdf.set_xy(pdf.l_margin + 7.5, ly - 1.8)
+            pdf.cell(width - 8, 3.6, clean(block.reference_label))
+            label_h += 4.5
+        pdf.set_dash_pattern()
+    pdf.set_xy(pdf.l_margin, base_y + label_h + 1)
+
+
+def _donut(pdf: ReportPDF, block: Donut) -> None:
+    total = sum(s.value for s in block.slices if s.value > 0)
+    if not total:
+        return
+    size = 38.0
+    rows_h = 5.5 * len(block.slices)
+    if pdf.get_y() > pdf.h - (max(size, rows_h) + 18):
+        pdf.add_page()
+    x, y = pdf.l_margin, pdf.get_y() + 1
+    angle = 90.0
+    for s in block.slices:
+        if s.value <= 0:
+            continue
+        sweep = 360.0 * s.value / total
+        pdf.set_fill_color(*_hex(s.color))
+        pdf.set_draw_color(255, 255, 255)
+        pdf.set_line_width(0.5)
+        if sweep >= 359.9:
+            pdf.ellipse(x, y, size, size, style="F")
+        else:
+            pdf.solid_arc(x, y, size, angle - sweep, angle, style="FD")
+        angle -= sweep
+    pdf.set_line_width(0.2)
+    hole = size * 0.58
+    pdf.set_fill_color(255, 255, 255)
+    pdf.ellipse(x + (size - hole) / 2, y + (size - hole) / 2, hole, hole, style="F")
+    pdf.set_text_color(*INK)
+    pdf.set_font("helvetica", "B", 8.5)
+    pdf.set_xy(x, y + size / 2 - 3.5)
+    pdf.cell(size, 4, _fit(pdf, clean(block.center), hole - 1), align="C")
+    if block.center_hint:
+        pdf.set_font("helvetica", "", 6.5)
+        pdf.set_text_color(*MUTED)
+        pdf.set_xy(x, y + size / 2 + 0.5)
+        pdf.cell(size, 3.5, clean(block.center_hint), align="C")
+    lx = x + size + 5
+    lw = pdf.w - pdf.r_margin - lx
+    ly = y + max(0.0, (size - rows_h) / 2)
+    for s in block.slices:
+        if s.value <= 0:
+            continue
+        pdf.set_fill_color(*_hex(s.color))
+        pdf.rect(lx, ly + 1.4, 2.6, 2.6, style="F")
+        share = f"{round(100 * s.value / total)}%"
+        pdf.set_font("helvetica", "", 8)
+        pdf.set_text_color(*INK)
+        pdf.set_xy(lx + 4, ly)
+        pdf.cell(lw - 4 - 30, 5.5, _fit(pdf, clean(s.label), lw - 4 - 31))
+        pdf.set_text_color(*MUTED)
+        pdf.cell(20, 5.5, clean(s.text), align="R")
+        pdf.cell(10, 5.5, share, align="R")
+        ly += 5.5
+    pdf.set_xy(pdf.l_margin, y + max(size, rows_h) + 2)
+
+
+GRID_FILL = {
+    "done": (4, 120, 87),
+    "partial": (110, 231, 183),
+    "miss": (254, 205, 211),
+    "off": (244, 244, 245),
+    "none": (255, 255, 255),
+}
+
+
+def _grid(pdf: ReportPDF, block: Grid) -> None:
+    if not block.rows:
+        return
+    label_w, text_w = 34.0, 16.0
+    cells = len(block.columns)
+    avail = pdf.w - pdf.l_margin - pdf.r_margin - label_w - text_w
+    cell = min(avail / max(cells, 1), 8.0)
+    if pdf.get_y() > pdf.h - (8 + 7 * min(len(block.rows), 4) + 14):
+        pdf.add_page()
+    pdf.set_font("helvetica", "", 7)
+    pdf.set_text_color(*MUTED)
+    y = pdf.get_y()
+    for i, col in enumerate(block.columns):
+        pdf.set_xy(pdf.l_margin + label_w + i * cell, y)
+        pdf.cell(cell, 4, clean(col), align="C")
+    pdf.set_xy(pdf.l_margin, y + 5)
+    for row in block.rows:
+        if pdf.get_y() > pdf.h - 18:
+            pdf.add_page()
+        y = pdf.get_y()
+        pdf.set_font("helvetica", "", 8.5)
+        pdf.set_text_color(*INK)
+        pdf.set_xy(pdf.l_margin, y)
+        pdf.cell(label_w, cell - 1, _fit(pdf, clean(row.label), label_w - 2))
+        for i, state in enumerate(row.cells):
+            pdf.set_fill_color(*GRID_FILL.get(state, GRID_FILL["none"]))
+            pdf.set_draw_color(*RULE)
+            pdf.rect(pdf.l_margin + label_w + i * cell + 0.6, y + 0.3, cell - 1.2, cell - 1.8, "DF")
+        pdf.set_font("helvetica", "", 7.5)
+        pdf.set_text_color(*MUTED)
+        pdf.set_xy(pdf.l_margin + label_w + cells * cell, y)
+        pdf.cell(text_w, cell - 1, clean(row.text), align="R")
+        pdf.set_xy(pdf.l_margin, y + cell)
+
+
+def _score(pdf: ReportPDF, block: Score) -> None:
+    tone = "good" if block.value >= 70 else "warning" if block.value >= 45 else "bad"
+    y = pdf.get_y()
+    pdf.set_font("helvetica", "B", 30)
+    pdf.set_text_color(*TONES[tone])
+    pdf.set_xy(pdf.l_margin, y)
+    number_w = pdf.get_string_width(str(block.value)) + 1
+    pdf.cell(number_w, 13, str(block.value))
+    pdf.set_font("helvetica", "", 9)
+    pdf.set_text_color(*MUTED)
+    pdf.set_xy(pdf.l_margin + number_w, y + 5.5)
+    pdf.cell(10, 6, "/100")
+    if block.previous is not None:
+        diff = block.value - block.previous
+        pdf.set_xy(pdf.l_margin + 36, y + 1.5)
+        pdf.set_font("helvetica", "B", 9)
+        pdf.set_text_color(*TONES["good" if diff >= 0 else "bad"])
+        pdf.cell(0, 5, clean(f"{'+' if diff >= 0 else ''}{diff} pontos"))
+        pdf.set_xy(pdf.l_margin + 36, y + 6.5)
+        pdf.set_font("helvetica", "", 8)
+        pdf.set_text_color(*MUTED)
+        pdf.cell(0, 5, clean(f"antes: {block.previous}"))
+    pdf.set_xy(pdf.l_margin, y + 15)
+    pdf.set_font("helvetica", "", 9.5)
+    pdf.set_text_color(*INK)
+    pdf.multi_cell(0, 5, clean(block.summary), align="L", new_x="LMARGIN", new_y="NEXT")
+    if block.parts:
+        pdf.ln(1)
+        total = pdf.w - pdf.l_margin - pdf.r_margin
+        label_w = total * 0.36
+        track = total - label_w - 12
+        for area, value in block.parts:
+            yy = pdf.get_y()
+            pdf.set_font("helvetica", "", 8.5)
+            pdf.set_text_color(*INK)
+            pdf.set_xy(pdf.l_margin, yy)
+            pdf.cell(label_w, 5, clean(area))
+            pdf.set_fill_color(244, 244, 245)
+            pdf.rect(pdf.l_margin + label_w, yy + 1.5, track, 2.4, style="F")
+            part_tone = "good" if value >= 70 else "warning" if value >= 45 else "bad"
+            pdf.set_fill_color(*TONES[part_tone])
+            pdf.rect(pdf.l_margin + label_w, yy + 1.5, track * value / 100, 2.4, style="F")
+            pdf.set_text_color(*MUTED)
+            pdf.set_xy(pdf.l_margin + label_w + track, yy)
+            pdf.cell(12, 5, str(value), align="R")
+            pdf.set_xy(pdf.l_margin, yy + 5.5)

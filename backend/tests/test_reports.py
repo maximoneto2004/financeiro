@@ -143,20 +143,33 @@ def test_report_text_helpers() -> None:
     assert short_names("Mercado Exemplo") == "Mercado Exemplo"
 
 
-def test_weekly_report_opens_with_cross_module_highlights() -> None:
-    from app.reports.blocks import Metric, Metrics, ReportContext, ReportKind, Section
-    from app.reports.service import _with_highlights
+def test_weekly_report_opens_with_score_alerts_and_highlights() -> None:
+    from app.reports.blocks import Metric, Metrics, Note, ReportContext, ReportKind, Score, Section
+    from app.reports.service import _overview
 
     ctx = ReportContext(ReportKind.WEEKLY, date(2026, 12, 1), date(2026, 12, 8), date(2026, 12, 7))
+    names = {"finance": "Finanças", "training": "Treino"}
     finance = Section(
-        "Resumo", [Metrics([Metric("Gastos", "R$ 10,00", highlight=True)])], "finance"
+        "Resumo",
+        [
+            Metrics([Metric("Gastos", "R$ 10,00", highlight=True, score=90)]),
+            Note("Mercado estourou o orçamento.", "bad", alert=True),
+            Note("Delivery em 85%.", "warning", alert=True),
+        ],
+        "finance",
     )
-    training = Section("Treino", [Metrics([Metric("Treinos", "3", highlight=True)])], "training")
-    out = _with_highlights([finance, training], ctx)
-    assert out[0].title == "Destaques da semana"
-    first = out[0].blocks[0]
-    assert isinstance(first, Metrics) and [m.label for m in first.items] == ["Gastos", "Treinos"]
-    # one module alone gets no extra section; daily reports never do
-    assert _with_highlights([finance], ctx) == [finance]
-    daily = ReportContext(ReportKind.DAILY, date(2026, 12, 7), date(2026, 12, 8), date(2026, 12, 7))
-    assert _with_highlights([finance, training], daily) == [finance, training]
+    training = Section(
+        "Treino", [Metrics([Metric("Treinos", "1", highlight=True, score=30)])], "training"
+    )
+    out = _overview([finance, training], ctx, names, previous=50)
+    assert [s.title for s in out[:3]] == ["Nota da semana", "Atenção", "Destaques da semana"]
+    score = out[0].blocks[0]
+    assert isinstance(score, Score) and score.value == 60 and score.previous == 50
+    assert "Melhor: Finanças" in score.summary and "Para cuidar: Treino" in score.summary
+    alerts = out[1].blocks
+    assert isinstance(alerts[0], Note) and alerts[0].tone == "bad"
+    third = out[2].blocks[0]
+    assert isinstance(third, Metrics) and [m.label for m in third.items] == ["Gastos", "Treinos"]
+    # a single module without scores or alerts gets nothing extra
+    plain = Section("Resumo", [Metrics([Metric("Gastos", "R$ 1", highlight=True)])], "finance")
+    assert _overview([plain], ctx, names, None) == [plain]

@@ -12,7 +12,16 @@ from app import clock
 from app.config import Settings
 from app.core_models import ReportRun
 from app.modules import enabled_modules
-from app.reports.blocks import KIND_LABELS, Metric, Metrics, ReportContext, ReportKind, Section
+from app.reports.blocks import (
+    KIND_LABELS,
+    Metric,
+    Metrics,
+    Note,
+    ReportContext,
+    ReportKind,
+    Score,
+    Section,
+)
 from app.reports.pdf import render
 from app.reports.whatsapp import WhatsAppError, send_document
 
@@ -54,11 +63,15 @@ MONTHS_PT = (
 )  # fmt: skip
 
 
-def build_sections(session: Session, settings: Settings, ctx: ReportContext) -> list[Section]:
+def _module_sections(
+    session: Session, settings: Settings, ctx: ReportContext
+) -> tuple[list[Section], dict[str, str]]:
     sections: list[Section] = []
+    names: dict[str, str] = {}
     for module in enabled_modules(settings):
         if module.report_sections is None:
             continue
+        names[module.key] = module.name
         try:
             for section in module.report_sections(session, ctx):
                 section.module = module.key
@@ -66,13 +79,83 @@ def build_sections(session: Session, settings: Settings, ctx: ReportContext) -> 
         except Exception:  # one broken module must not block the whole report
             log.exception("Report sections failed for module %s", module.key)
             sections.append(Section(f"{module.name}: erro ao montar esta parte", module=module.key))
-    return _with_highlights(sections, ctx)
+    return sections, names
 
 
-def _with_highlights(sections: list[Section], ctx: ReportContext) -> list[Section]:
-    """Weekly/monthly reports open with one headline number per module ("Destaques")."""
+def previous_period(ctx: ReportContext) -> ReportContext:
+    if ctx.kind is ReportKind.WEEKLY:
+        shift = timedelta(days=7)
+        return ReportContext(ctx.kind, ctx.start - shift, ctx.start, ctx.today - shift)
+    start = (ctx.start - timedelta(days=1)).replace(day=1)
+    return ReportContext(ctx.kind, start, ctx.start, ctx.start - timedelta(days=1))
+
+
+def build_sections(session: Session, settings: Settings, ctx: ReportContext) -> list[Section]:
+    sections, names = _module_sections(session, settings, ctx)
     if ctx.kind is ReportKind.DAILY:
         return sections
+    previous: int | None = None
+    try:
+        prev_sections, _ = _module_sections(session, settings, previous_period(ctx))
+        prev_parts = score_parts(prev_sections, names)
+        previous = _average(prev_parts) if prev_parts else None
+    except Exception:
+        log.exception("Previous period score failed")
+    return _overview(sections, ctx, names, previous)
+
+
+def score_parts(sections: list[Section], names: dict[str, str]) -> list[tuple[str, int]]:
+    """One score per module: the first highlighted metric that carries one."""
+    parts: dict[str, int] = {}
+    for section in sections:
+        for block in section.blocks:
+            if isinstance(block, Metrics):
+                for m in block.items:
+                    if m.score is not None and section.module not in parts:
+                        parts[section.module] = max(0, min(100, m.score))
+    return [(names.get(k, k), v) for k, v in parts.items()]
+
+
+def _average(parts: list[tuple[str, int]]) -> int:
+    return round(sum(v for _, v in parts) / len(parts))
+
+
+def _summary(parts: list[tuple[str, int]], ctx: ReportContext) -> str:
+    value = _average(parts)
+    period = "Semana" if ctx.kind is ReportKind.WEEKLY else "Mês"
+    mood = (
+        "excelente" if value >= 85 else "boa" if value >= 70 else "morna" if value >= 45
+        else "difícil"
+    )  # fmt: skip
+    if ctx.kind is ReportKind.MONTHLY:
+        mood = {"boa": "bom", "morna": "morno", "difícil": "difícil"}.get(mood, mood)
+    good = sum(1 for _, v in parts if v >= 70)
+    text = f"{period} {mood}: {good} de {len(parts)} áreas bem."
+    if len(parts) >= 2:
+        best = max(parts, key=lambda p: p[1])
+        worst = min(parts, key=lambda p: p[1])
+        if best[1] != worst[1]:
+            text += f" Melhor: {best[0]}. Para cuidar: {worst[0]}."
+    return text
+
+
+TONE_ORDER = {"bad": 0, "warning": 1, "neutral": 2, "good": 3}
+
+
+def _overview(
+    sections: list[Section], ctx: ReportContext, names: dict[str, str], previous: int | None
+) -> list[Section]:
+    """Weekly/monthly reports open with a score, up to 3 alerts and one number per module."""
+    head: list[Section] = []
+    parts = score_parts(sections, names)
+    if parts:
+        score = Score(_average(parts), previous, _summary(parts, ctx), parts)
+        title = "Nota da semana" if ctx.kind is ReportKind.WEEKLY else "Nota do mês"
+        head.append(Section(title, [score], module="hub"))
+    alerts = [b for s in sections for b in s.blocks if isinstance(b, Note) and b.alert and b.text]
+    alerts.sort(key=lambda n: TONE_ORDER.get(n.tone, 2))
+    if alerts:
+        head.append(Section("Atenção", [Note(n.text, n.tone) for n in alerts[:3]], module="hub"))
     items: list[Metric] = []
     seen: set[tuple[str, str]] = set()
     for section in sections:
@@ -84,11 +167,11 @@ def _with_highlights(sections: list[Section], ctx: ReportContext) -> list[Sectio
                 if m.highlight and key not in seen:
                     seen.add(key)
                     items.append(Metric(m.label, m.value, m.hint, m.tone))
-    if len({module for module, _ in seen}) < 2:
-        return sections  # a single module: its own section already says it
-    title = "Destaques da semana" if ctx.kind is ReportKind.WEEKLY else "Destaques do mês"
-    rows = [Metrics(items[i : i + 4]) for i in range(0, len(items), 4)]
-    return [Section(title, list(rows), module="hub"), *sections]
+    if len({module for module, _ in seen}) >= 2:
+        title = "Destaques da semana" if ctx.kind is ReportKind.WEEKLY else "Destaques do mês"
+        rows = [Metrics(items[i : i + 4]) for i in range(0, len(items), 4)]
+        head.append(Section(title, list(rows), module="hub"))
+    return [*head, *sections]
 
 
 def build_pdf(session: Session, settings: Settings, ctx: ReportContext) -> tuple[str, bytes]:
