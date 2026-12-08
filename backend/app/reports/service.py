@@ -104,6 +104,9 @@ def build_sections(session: Session, settings: Settings, ctx: ReportContext) -> 
     return _overview(sections, ctx, names, previous)
 
 
+SCORE_FLOOR = 12  # an area never shows as a flat zero
+
+
 def score_parts(sections: list[Section], names: dict[str, str]) -> list[tuple[str, int]]:
     """One score per module: the first highlighted metric that carries one."""
     parts: dict[str, int] = {}
@@ -112,7 +115,7 @@ def score_parts(sections: list[Section], names: dict[str, str]) -> list[tuple[st
             if isinstance(block, Metrics):
                 for m in block.items:
                     if m.score is not None and section.module not in parts:
-                        parts[section.module] = max(0, min(100, m.score))
+                        parts[section.module] = max(SCORE_FLOOR, min(100, m.score))
     return [(names.get(k, k), v) for k, v in parts.items()]
 
 
@@ -156,7 +159,11 @@ def _overview(
     alerts = [b for s in sections for b in s.blocks if isinstance(b, Note) and b.alert and b.text]
     alerts.sort(key=lambda n: TONE_ORDER.get(n.tone, 2))
     if alerts:
-        head.append(Section("Atenção", [Note(n.text, n.tone) for n in alerts[:3]], module="hub"))
+        promoted = alerts[:3]
+        head.append(Section("Atenção", [Note(n.text, n.tone) for n in promoted], module="hub"))
+        for s in sections:  # say it once: the alert moves to the top
+            s.blocks = [b for b in s.blocks if not any(b is n for n in promoted)]
+        sections = [s for s in sections if s.blocks]
     items: list[Metric] = []
     seen: set[tuple[str, str]] = set()
     for section in sections:

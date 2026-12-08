@@ -22,7 +22,14 @@ from app.api.deps import OwnerFilter
 from app.config import get_settings
 from app.modules.finance.insights import base_query, month_bounds, shift_month
 from app.modules.finance.models import Account, AccountType, Category, CategoryKind, Transaction
-from app.modules.finance.recurring import _pretty, brand, merchant_key
+from app.modules.finance.recurring import (
+    ACQUIRER_PREFIXES,
+    LOCATION_WORDS,
+    NOISE_WORDS,
+    _pretty,
+    brand,
+    merchant_key,
+)
 from app.modules.finance.report import ACCOUNT_KIND, looks_like_person
 
 UNCATEGORIZED_COLOR = "#a1a1aa"
@@ -99,6 +106,11 @@ _PLACE_WORDS = {
     "natal", "salvador", "brasilia", "rio", "sao", "santa", "santo", "nossa", "paroquia", "box",
     "quiosque", "bistro", "sushi", "temakeria", "hamburgueria", "burguer", "burger", "acai",
     "doceria", "confeitaria", "boutique", "magazine", "ponto", "central", "super", "mini",
+    "contabilidade", "contabil", "consultoria", "advocacia", "advogados", "assessoria",
+    "escritorio", "construtora", "oficina", "salao", "estetica", "provedor", "conta", "loja",
+    "streaming", "condominio", "colegio", "curso", "instituto", "faculdade", "universidade",
+    "associacao", "sindicato", "cooperativa", "auto", "moto", "veiculos", "imoveis", "exemplo",
+    "servicos", "solucoes", "tecnologia", "digital", "telecom", "internet", "eventos", "festas",
 }  # fmt: skip
 
 
@@ -116,9 +128,17 @@ def title_pt(text: str) -> str:
     return " ".join(out)
 
 
+_NOT_NAME_WORDS = (
+    _PLACE_WORDS
+    | ACQUIRER_PREFIXES
+    | NOISE_WORDS
+    | {"gateway", "pix", "pagamento", "pagamentos", "pay", "payments", "ted", "doc", "boleto"}
+)
+
+
 def is_person(name: str) -> bool:
     words = [_plain(w) for w in name.split()]
-    if not words or any(w in _PLACE_WORDS for w in words):
+    if not words or len(words[0]) < 3 or any(w in _NOT_NAME_WORDS for w in words):
         return False
     return looks_like_person(name)
 
@@ -310,16 +330,24 @@ _COMPANY_SUFFIX = {"ltda", "sa", "s a", "me", "eireli", "epp", "mei", "cia", "n"
 
 
 def tidy_company(name: str) -> str:
-    """ "PAY2ALL INSTITUICAO DE PAGAMENTO LTDA." -> "Pay2all Instituicao De Pagamento"."""
+    """ "PAY2ALL INSTITUICAO DE PAGAMENTO LTDA." -> "Pay2all Instituicao de Pagamento";
+    "ENEIDESANTOS FORTALEZA BRA" -> "Eneidesantos"."""
     words = [w for w in re.sub(r"[.,]", " ", name).split() if not w.isdigit()]
-    while len(words) > 1 and (_plain(words[-1]) in _COMPANY_SUFFIX or len(words[-1]) <= 2):
-        if _plain(words[-1]) in _ROMAN:
+    while len(words) > 1:
+        last = _plain(words[-1])
+        if last in _ROMAN:
             break
-        words.pop()
+        if last in _COMPANY_SUFFIX or last in LOCATION_WORDS or len(words[-1]) <= 2:
+            words.pop()
+            continue
+        break
     if len(words) > 1 and _plain(" ".join(words[-2:])) == "s a":
         words = words[:-2]
     text = " ".join(words)
-    return (title_pt(text) if text.isupper() or text.islower() else text)[:40]
+    # Keep deliberate mixed case inside a word ("iFood", "PicPay"); fix everything else.
+    if any(re.search(r"[a-zà-ÿ][A-ZÀ-Ý]", w) for w in words):
+        return text[:40]
+    return title_pt(text)[:40]
 
 
 def _merchant(description: str) -> tuple[str, str, bool]:
@@ -346,7 +374,10 @@ def _merchant(description: str) -> tuple[str, str, bool]:
     key = merchant_key(re.sub(r"[.\-/]", " ", description))
     pretty = tidy_company(_pretty(re.sub(r"\.com\b", "", description)))
     if len(pretty.split()) < 2:  # _pretty dropped a leading city name: keep the whole name
-        pretty = tidy_company(re.sub(r"\s+", " ", description))
+        words = re.sub(r"[*#]+", " ", description).split()
+        while len(words) > 1 and _plain(words[0]) in ACQUIRER_PREFIXES:
+            words.pop(0)
+        pretty = tidy_company(" ".join(words))
     pretty = title_pt(pretty)
     return key or description.lower(), pretty, False
 

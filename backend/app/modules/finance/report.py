@@ -321,12 +321,12 @@ WEEKDAY_SHORT = ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
 
 
 def _ratio_score(value: int, reference: int) -> int:
-    """100 when spending is at or under 70% of the reference, 0 at 150% or more (at the
-    average it scores 63)."""
+    """Spending against a reference: 100 at 70% of it or less, 67 at the average, 33 at 130%;
+    never below 12 (one bad week should not look like the end of the world)."""
     if reference <= 0:
         return 70 if value == 0 else 50
     ratio = value / reference
-    return max(0, min(100, round(100 * (1.5 - ratio) / 0.8)))
+    return max(12, min(100, round(100 * (1.6 - ratio) / 0.9)))
 
 
 def _weekly(session: Session, ctx: ReportContext) -> list[Section]:
@@ -452,13 +452,13 @@ def _short(cents: int) -> str:
 
 
 def _savings_score(rate: int | None) -> int:
-    """Savings rate -> 0-100: 50%+ saved is 100, 20% is 70, nothing saved is 50, spending
-    25% more than came in is 0."""
+    """Savings rate -> score: 50 when nothing was saved, +0.8 per point saved (100 at about
+    62%), -1.2 per point overspent, never below 12."""
     if rate is None:
         return 50
     if rate >= 0:
-        return min(100, round(50 + rate))
-    return max(0, round(50 + rate * 2))
+        return min(100, round(50 + rate * 0.8))
+    return max(12, round(50 + rate * 1.2))
 
 
 MONTHS_SHORT = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
@@ -518,7 +518,9 @@ def _monthly(session: Session, ctx: ReportContext) -> list[Section]:
             )
         ],
     )
-    sentences = [i.text for i in a.insights[:3]]
+    sentences = [
+        i.text for i in a.insights if not i.text.startswith(("Gastou", "Até agora gastou"))
+    ][:3]
     if sentences:
         overview.blocks.append(Note(" ".join(sentences)))
     overview.blocks.append(
@@ -719,7 +721,7 @@ def _subscriptions_section(session: Session, as_of: date) -> Section:
 def _net_worth_section(session: Session, today: date, as_of: date) -> Section:
     status = net_worth_status(session, today)
     if as_of < today:
-        return _past_net_worth(session, status, as_of)
+        return _past_net_worth(session, status, as_of, as_of.replace(day=1))
     blocks: list[Metrics | Progress | Note] = [
         Metrics(
             [
@@ -737,7 +739,9 @@ def _net_worth_section(session: Session, today: date, as_of: date) -> Section:
     return Section("Patrimônio e metas", list(blocks))
 
 
-def _past_net_worth(session: Session, status: NetWorthStatus, as_of: date) -> Section:
+def _past_net_worth(
+    session: Session, status: NetWorthStatus, as_of: date, month_start: date
+) -> Section:
     """Net worth at the end of a closed month, from the daily snapshots."""
     snapshot = session.scalar(
         select(NetWorthSnapshot)
@@ -749,7 +753,18 @@ def _past_net_worth(session: Session, status: NetWorthStatus, as_of: date) -> Se
         return Section("Patrimônio e metas", [Note("Sem registro de patrimônio nesse período.")])
     value = snapshot.value_cents
     blocks: list[Metrics | Progress | Note] = [
-        Metrics([Metric("Patrimônio", brl(value), f"em {snapshot.date:%d/%m/%Y}", "accent")])
+        Metrics(
+            [
+                Metric(
+                    "Patrimônio",
+                    brl(value),
+                    f"em {snapshot.date:%d/%m/%Y}"
+                    if snapshot.date >= month_start
+                    else f"último registro: {snapshot.date:%d/%m/%Y}",
+                    "accent",
+                )
+            ]
+        )
     ]
     for goal in status.goals:
         share = max(0, min(100, round(value * 100 / goal.target_cents))) if goal.target_cents else 0

@@ -168,6 +168,8 @@ def test_weekly_report_opens_with_score_alerts_and_highlights() -> None:
     assert "Melhor: Finanças" in score.summary and "Para cuidar: Treino" in score.summary
     alerts = out[1].blocks
     assert isinstance(alerts[0], Note) and alerts[0].tone == "bad"
+    resumo = next(s for s in out if s.title == "Resumo")
+    assert not any(isinstance(b, Note) for b in resumo.blocks)  # alerts are said only once
     third = out[2].blocks[0]
     assert isinstance(third, Metrics) and [m.label for m in third.items] == ["Gastos", "Treinos"]
     # a single module without scores or alerts gets nothing extra

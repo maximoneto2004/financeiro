@@ -262,6 +262,12 @@ def _progress(pdf: ReportPDF, block: Progress) -> None:
 
 def _note(pdf: ReportPDF, block: Note) -> None:
     pdf.set_font("helvetica", "", 9)
+    indent = 0 if block.tone == "neutral" else 3
+    width = pdf.w - pdf.l_margin - pdf.r_margin - indent
+    lines = pdf.multi_cell(width, 5, clean(block.text), dry_run=True, output="LINES")
+    count = len(lines) if isinstance(lines, list) else 1
+    if pdf.get_y() + 5 * count > pdf.h - pdf.b_margin:
+        pdf.add_page()  # keep a note (and its colored bar) on one page
     if block.tone == "neutral":
         pdf.set_text_color(*MUTED)
         pdf.multi_cell(0, 5, clean(block.text), align="L", new_x="LMARGIN", new_y="NEXT")
