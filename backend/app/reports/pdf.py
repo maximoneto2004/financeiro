@@ -207,11 +207,17 @@ def _table(pdf: ReportPDF, block: Table) -> None:
         return
     total = pdf.w - pdf.l_margin - pdf.r_margin
     n = len(block.columns)
-    # The first text column takes the remaining width.
-    narrow = 22.0
-    widths = [narrow] * n
+    # Each column gets the width of its longest value (capped); the longest text column
+    # takes the rest.
     wide = max(range(n), key=lambda i: max(len(r[i]) for r in block.rows))
-    widths[wide] = total - narrow * (n - 1)
+    widths = []
+    for i in range(n):
+        pdf.set_font("helvetica", "B", 8)
+        need = pdf.get_string_width(clean(block.columns[i]))
+        pdf.set_font("helvetica", "", 9)
+        need = max([need] + [pdf.get_string_width(clean(r[i])) for r in block.rows])
+        widths.append(min(need + 3, 26.0))
+    widths[wide] = max(total - sum(w for i, w in enumerate(widths) if i != wide), 20.0)
     align = (block.align or "L" * n).ljust(n, "L")
 
     def header() -> None:

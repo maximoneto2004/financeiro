@@ -142,8 +142,10 @@ BILL_PAYMENT_TEXT = re.compile(
     re.IGNORECASE,
 )
 # The same payment seen from the card: a credit that settles the bill.
+# Inter shows it on the card as "PAGAMENTO ON LINE" (and the provider calls it Shopping).
 CARD_PAYMENT_TEXT = re.compile(
-    r"\b(pagamento|pagto|pgto)\b.{0,15}\b(recebido|efetuado|fatura)\b|\bpag\.? fatura\b",
+    r"\b(pagamento|pagto|pgto)\b.{0,15}\b(recebido|efetuado|fatura|on\s*line|online)\b"
+    r"|\bpag\.? fatura\b|^\s*(pagamento|pagto|pgto)\s*$",
     re.IGNORECASE,
 )
 

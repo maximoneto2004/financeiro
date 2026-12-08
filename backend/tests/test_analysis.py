@@ -165,3 +165,19 @@ def test_analysis_endpoint(client: TestClient, session: Session, data: None) -> 
     assert body["income_cents"] == 1_035_000
     assert body["expenses"][0]["children"]
     assert body["insights"]
+
+
+def test_card_payment_credit_is_bill_payment_and_names() -> None:
+    from app.modules.agenda.report import short_title
+    from app.modules.finance.analysis import display_name, title_pt
+    from app.modules.finance.categorize import is_bill_payment
+
+    assert is_bill_payment("PAGAMENTO ON LINE", is_card=True, amount_cents=269_600)
+    assert not is_bill_payment("AJUSTE A CREDITO", is_card=True, amount_cents=412)
+    assert not is_bill_payment("Devolução de recebimento", is_card=True, amount_cents=5_000)
+    assert title_pt("PADARIA SAO JOSE II") == "Padaria Sao Jose II"
+    assert title_pt("COMERCIO DE ALIMENTOS") == "Comercio de Alimentos"
+    assert display_name("MERCADINHO BOM JESUS") == "Mercadinho Bom Jesus"
+    assert display_name("Pix enviado - Maria da Silva") == "Pix para Maria S."
+    assert short_title("Reunião com João Pedro Silva") == "Reunião com João S."
+    assert short_title("Copa do Mundo") == "Copa do Mundo"

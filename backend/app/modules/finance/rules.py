@@ -89,7 +89,11 @@ def recategorize_all(session: Session) -> int:
     return changed
 
 
-CATEGORY_FIXES = ("finance_bill_payment_fix_v1", "finance_bill_payment_fix_v2")
+CATEGORY_FIXES = (
+    "finance_bill_payment_fix_v1",
+    "finance_bill_payment_fix_v2",
+    "finance_bill_payment_fix_v3",  # "PAGAMENTO ON LINE" credits on the card
+)
 
 
 def apply_category_fixes(session: Session) -> int:
@@ -99,6 +103,7 @@ def apply_category_fixes(session: Session) -> int:
     Pagamento Fatura") were counted as spending on top of the card purchases.
     v2: some of those had been auto-paired as internal transfers with an unrelated inflow of the
     same amount; undo those pairs (never the ones the user confirmed).
+    v3: the card side of the payment ("PAGAMENTO ON LINE" credit) counted as a refund/income.
     """
     pending = [key for key in CATEGORY_FIXES if session.get(AppMeta, key) is None]
     if not pending:

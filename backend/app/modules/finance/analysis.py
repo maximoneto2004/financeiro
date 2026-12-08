@@ -86,6 +86,43 @@ _FILLER = {
 _TRANSFER_WORDS = re.compile(r"\b(pix|ted|doc|transf\w*)\b")
 
 
+_SMALL_WORDS = {"de", "da", "do", "das", "dos", "e", "a", "o", "em", "na", "no", "para", "com"}
+_ROMAN = {"ii", "iii", "iv", "vi", "vii", "viii", "ix", "xi", "xii"}
+# First words that mark a shop or a place, not a person ("Mercadinho Bom Jesus", "Fortaleza
+# Bebidas"), compared without accents.
+_PLACE_WORDS = {
+    "mercadinho", "mercearia", "minimercado", "padaria", "panificadora", "drogaria", "lanchonete",
+    "pizzaria", "acougue", "hortifruti", "comercial", "casa", "emporio", "sorveteria", "barbearia",
+    "pet", "otica", "papelaria", "conveniencia", "churrascaria", "cafe", "cafeteria", "lavanderia",
+    "studio", "estudio", "espaco", "centro", "rede", "atacadao", "atacado", "deposito", "armazem",
+    "fortaleza", "eusebio", "aquiraz", "caucaia", "maracanau", "sobral", "juazeiro", "recife",
+    "natal", "salvador", "brasilia", "rio", "sao", "santa", "santo", "nossa", "paroquia", "box",
+    "quiosque", "bistro", "sushi", "temakeria", "hamburgueria", "burguer", "burger", "acai",
+    "doceria", "confeitaria", "boutique", "magazine", "ponto", "central", "super", "mini",
+}  # fmt: skip
+
+
+def title_pt(text: str) -> str:
+    """Title Case in Portuguese: small words in lower case, roman numerals in upper case."""
+    out = []
+    for i, word in enumerate(text.split()):
+        plain = _plain(word).strip(".,")
+        if plain in _ROMAN:
+            out.append(word.upper())
+        elif i > 0 and plain in _SMALL_WORDS:
+            out.append(word.lower())
+        else:
+            out.append(word[:1].upper() + word[1:].lower())
+    return " ".join(out)
+
+
+def is_person(name: str) -> bool:
+    words = [_plain(w) for w in name.split()]
+    if not words or any(w in _PLACE_WORDS for w in words):
+        return False
+    return looks_like_person(name)
+
+
 def counterparty(description: str) -> tuple[str, bool] | None:
     """The other side of a Pix/transfer, cleaned (no document digits, no bank wording), and
     whether it looks like a person. None when the text is not a Pix/transfer or has no name."""
@@ -101,8 +138,8 @@ def counterparty(description: str) -> tuple[str, bool] | None:
     if not words:
         return None
     name = " ".join(words)
-    person = looks_like_person(name)
-    return (name.title() if person else name[:40]), person
+    person = is_person(name)
+    return (title_pt(name) if person else name[:40]), person
 
 
 def short_person(name: str) -> str:
@@ -110,7 +147,7 @@ def short_person(name: str) -> str:
     words = [w for w in name.split() if _plain(w) not in {"de", "da", "do", "das", "dos", "e"}]
     if len(words) < 2:
         return name
-    return f"{words[0].title()} {words[-1][0].upper()}."
+    return f"{title_pt(words[0])} {words[-1][0].upper()}."
 
 
 def is_own_name(name: str, owner_names: list[str]) -> bool:
@@ -129,7 +166,11 @@ def payer_name(description: str) -> str:
         name, person = found
         return short_person(name) if person else name
     if _TRANSFER_WORDS.search(_plain(description)):
-        return "Sem identificação"  # a Pix/transfer whose text carries no name
+        return "Sem identificação"
+    if is_person(tidy_company(_DOC.sub(" ", description))):
+        return short_person(
+            tidy_company(_DOC.sub(" ", description))
+        )  # a Pix/transfer whose text carries no name
     text = re.sub(r"\bon\s*line\b", " ", _DOC.sub(" ", description), flags=re.IGNORECASE)
     if re.search(r"\b(estorno|reembolso|cashback|devolu)", _plain(text)):
         rest = re.sub(
@@ -270,13 +311,15 @@ _COMPANY_SUFFIX = {"ltda", "sa", "s a", "me", "eireli", "epp", "mei", "cia", "n"
 
 def tidy_company(name: str) -> str:
     """ "PAY2ALL INSTITUICAO DE PAGAMENTO LTDA." -> "Pay2all Instituicao De Pagamento"."""
-    words = re.sub(r"[.,]", " ", name).split()
-    while len(words) > 1 and (_plain(words[-1]) in _COMPANY_SUFFIX or len(words[-1]) == 1):
+    words = [w for w in re.sub(r"[.,]", " ", name).split() if not w.isdigit()]
+    while len(words) > 1 and (_plain(words[-1]) in _COMPANY_SUFFIX or len(words[-1]) <= 2):
+        if _plain(words[-1]) in _ROMAN:
+            break
         words.pop()
     if len(words) > 1 and _plain(" ".join(words[-2:])) == "s a":
         words = words[:-2]
     text = " ".join(words)
-    return (text.title() if text.isupper() or text.islower() else text)[:40]
+    return (title_pt(text) if text.isupper() or text.islower() else text)[:40]
 
 
 def _merchant(description: str) -> tuple[str, str, bool]:
@@ -298,11 +341,23 @@ def _merchant(description: str) -> tuple[str, str, bool]:
     bare = tidy_company(_DOC.sub(" ", description))
     if owners and is_own_name(bare, owners):
         return "own", "Você mesmo (outra conta)", True
-    if looks_like_person(bare):
+    if is_person(bare):
         return f"cp:{_plain(bare)}", short_person(bare), True
     key = merchant_key(re.sub(r"[.\-/]", " ", description))
     pretty = tidy_company(_pretty(re.sub(r"\.com\b", "", description)))
+    if len(pretty.split()) < 2:  # _pretty dropped a leading city name: keep the whole name
+        pretty = tidy_company(re.sub(r"\s+", " ", description))
+    pretty = title_pt(pretty)
     return key or description.lower(), pretty, False
+
+
+def display_name(description: str) -> str:
+    """A short, clean label for one transaction (tables in reports)."""
+    key, name, person = _merchant(description)
+    if person and key != "own":
+        found = counterparty(description)
+        return f"Pix para {name}" if found else name
+    return name
 
 
 def analyze(session: Session, owner: OwnerFilter, year: int, month: int, today: date) -> Analysis:

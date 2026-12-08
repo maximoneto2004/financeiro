@@ -167,8 +167,10 @@ def _transactions(
         stmt = stmt.where(Transaction.amount_cents < 0).order_by(Transaction.amount_cents)
     else:
         stmt = stmt.order_by(Transaction.date, Transaction.id)
+    from app.modules.finance.analysis import display_name  # analysis imports this module
+
     return [
-        (d, short_names(desc), account_label(inst, kind), cents)
+        (d, display_name(desc), account_label(inst, kind), cents)
         for d, desc, inst, kind, cents in session.execute(stmt.limit(limit))
     ]
 
@@ -319,11 +321,12 @@ WEEKDAY_SHORT = ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
 
 
 def _ratio_score(value: int, reference: int) -> int:
-    """100 when spending is at or under 90% of the reference, 0 at 150% or more."""
+    """100 when spending is at or under 70% of the reference, 0 at 150% or more (at the
+    average it scores 63)."""
     if reference <= 0:
         return 70 if value == 0 else 50
     ratio = value / reference
-    return max(0, min(100, round(100 * (1.5 - ratio) / 0.6)))
+    return max(0, min(100, round(100 * (1.5 - ratio) / 0.8)))
 
 
 def _weekly(session: Session, ctx: ReportContext) -> list[Section]:
@@ -449,10 +452,13 @@ def _short(cents: int) -> str:
 
 
 def _savings_score(rate: int | None) -> int:
-    """Savings rate -> 0-100: 30%+ saved is 100, spending 10% more than came in is 0."""
+    """Savings rate -> 0-100: 50%+ saved is 100, 20% is 70, nothing saved is 50, spending
+    25% more than came in is 0."""
     if rate is None:
         return 50
-    return max(0, min(100, round((rate + 10) * 100 / 40)))
+    if rate >= 0:
+        return min(100, round(50 + rate))
+    return max(0, round(50 + rate * 2))
 
 
 MONTHS_SHORT = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
@@ -559,10 +565,9 @@ def _monthly(session: Session, ctx: ReportContext) -> list[Section]:
         owners.append(Metric(f"{owner.value}: gastos", brl(o_expense)))
     pf_pj = Section("PF x PJ", [Metrics(owners)])
 
-    categories = Section(
-        "Categorias (linha = orçamento)",
-        [_category_bars(session, start, end, prev, month=month)],
-    )
+    bars = _category_bars(session, start, end, prev, month=month)
+    has_budget = any(b.marker for b in bars.items)
+    categories = Section("Categorias (linha = orçamento)" if has_budget else "Categorias", [bars])
     categories.blocks.extend(_budget_alerts(session, month))
     moves = [e for e in a.expenses if e.previous_cents or e.cents]
     up = sorted(moves, key=lambda e: e.previous_cents - e.cents)[:3]

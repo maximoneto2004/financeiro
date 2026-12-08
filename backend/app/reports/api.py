@@ -111,4 +111,6 @@ def download(run_id: int, session: SessionDep) -> FileResponse:
     path = report_path(get_settings(), run) if run else None
     if path is None:
         raise HTTPException(404, "Arquivo do relatório não encontrado")
-    return FileResponse(path, media_type="application/pdf", filename=path.name)
+    return FileResponse(
+        path, media_type="application/pdf", filename=path.name, content_disposition_type="inline"
+    )

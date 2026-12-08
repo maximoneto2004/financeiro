@@ -129,13 +129,14 @@ def _summary(parts: list[tuple[str, int]], ctx: ReportContext) -> str:
     )  # fmt: skip
     if ctx.kind is ReportKind.MONTHLY:
         mood = {"boa": "bom", "morna": "morno", "difícil": "difícil"}.get(mood, mood)
+    if len(parts) == 1:
+        return f"{period} {mood} em {parts[0][0]}."
     good = sum(1 for _, v in parts if v >= 70)
-    text = f"{period} {mood}: {good} de {len(parts)} áreas bem."
-    if len(parts) >= 2:
-        best = max(parts, key=lambda p: p[1])
-        worst = min(parts, key=lambda p: p[1])
-        if best[1] != worst[1]:
-            text += f" Melhor: {best[0]}. Para cuidar: {worst[0]}."
+    text = f"{period} {mood}: {good} de {len(parts)} áreas foram bem."
+    best = max(parts, key=lambda p: p[1])
+    worst = min(parts, key=lambda p: p[1])
+    if best[1] != worst[1]:
+        text += f" Melhor: {best[0]}. Para cuidar: {worst[0]}."
     return text
 
 
