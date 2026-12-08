@@ -52,12 +52,24 @@ Contas do Máximo no módulo Finanças: Banco Inter PF, Banco Inter PJ (MEI) e P
 - Testes: pytest (Pluggy simulada com fixtures JSON fictícias em `backend/tests/fixtures/`), Vitest.
 - Qualidade: ruff + mypy (strict) no Python; eslint + prettier no front. TypeScript fica em 6.x
   porque o typescript-eslint ainda não suporta o TS 7.
-- Execução: `python scripts/dev.py` (Windows/macOS/Linux) ou `make dev`. API em 127.0.0.1:8000,
-  app em 127.0.0.1:5173 (o Vite faz proxy de `/api`). Nada escuta fora de 127.0.0.1. O `dev.py`
-  derruba instâncias antigas deste projeto presas nas portas (no Windows o reloader do uvicorn
-  deixava o worker órfão) e mata a árvore de processos ao sair (`taskkill /T /F`).
-- Atalho da Área de Trabalho: `pythonw scripts/abrir.py` sobe tudo oculto se preciso (log em
-  `data/logs/dev.log`) e abre o app em janela própria (`BROWSER_PATH`/`BROWSER_PROFILE` no `.env`).
+- Execução, dois modos (`scripts/dev.py`):
+  - **Dev** (`python scripts/dev.py` ou `make dev`): API em 127.0.0.1:8000 com `--reload`
+    observando só `app/` e `alembic/` (watchfiles, extra `dev`), app no Vite em 127.0.0.1:5173
+    (proxy de `/api`, `APP_BASE_URL` apontado para o Vite). Antes o reloader varria o `.venv`
+    com StatReload e gastava ~93% de um núcleo parado.
+  - **App** (`python scripts/dev.py --app` ou `make app`, uso diário): um processo só, sem
+    reload, em 127.0.0.1:8000 servindo a API e `frontend/dist` (`main.FrontendFiles`, montado por
+    último; `/assets/` com cache longo, o resto `no-cache`). `build_frontend()` roda
+    `npm run build:app` (só `vite build`) quando `frontend_stamp()` difere de
+    `dist/.build-stamp`. `/api/health` devolve `mode` e `code_stamp` (`HUB_RUN_MODE`,
+    `HUB_CODE_STAMP`).
+  - Nada escuta fora de 127.0.0.1. O `dev.py` derruba instâncias antigas deste projeto nas duas
+    portas (no Windows o reloader do uvicorn deixava o worker órfão) e mata a árvore de processos
+    ao sair (`taskkill /T /F`).
+- Atalho da Área de Trabalho: `pythonw scripts/abrir.py` sobe o modo app oculto se preciso (log
+  em `data/logs/dev.log`) e abre http://127.0.0.1:8000 em janela própria
+  (`BROWSER_PATH`/`BROWSER_PROFILE` no `.env`). Reinicia o servidor se ele não estiver no modo
+  app ou se o `code_stamp` dele não bate com o código no disco (depois de `git pull`).
   Com `--background` só garante o servidor rodando, sem abrir nada: no PC do Máximo existe o
   atalho "Meu Hub (servidor).lnk" em `shell:startup` com `pythonw scripts\abrir.py --background`,
   para as syncs e relatórios agendados rodarem desde o login.

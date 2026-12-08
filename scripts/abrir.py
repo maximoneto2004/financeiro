@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Open the hub like an app: start it in the background if needed, then open the browser.
 
+The hub runs in app mode (`scripts/dev.py --app`): a single light process on
+http://127.0.0.1:8000 serving the API and the already-built frontend, without auto-reload.
+If the code on disk changed since the server started (e.g. after `git pull`), it is restarted,
+which also rebuilds the frontend.
+
 Made for a desktop shortcut. On Windows, point the shortcut to:
     pythonw.exe C:\\caminho\\do\\projeto\\scripts\\abrir.py
 (`pythonw` runs without a console window.)
@@ -17,6 +22,7 @@ Optional settings in `.env`:
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -26,8 +32,10 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
+from dev import code_stamp
+
 ROOT = Path(__file__).resolve().parents[1]
-APP_URL = "http://127.0.0.1:5173"
+APP_URL = "http://127.0.0.1:8000"
 API_URL = "http://127.0.0.1:8000/api/health"
 LOG_FILE = ROOT / "data" / "logs" / "dev.log"
 IS_WINDOWS = os.name == "nt"
@@ -57,12 +65,18 @@ def read_env() -> dict[str, str]:
     return values
 
 
-def responds(url: str) -> bool:
+def health() -> dict[str, object] | None:
     try:
-        with urllib.request.urlopen(url, timeout=2):
-            return True
-    except OSError:
-        return False
+        with urllib.request.urlopen(API_URL, timeout=2) as response:
+            data = json.loads(response.read())
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def up_to_date(info: dict[str, object] | None) -> bool:
+    """Running in app mode with the code that is on disk now."""
+    return bool(info) and info.get("mode") == "app" and info.get("code_stamp") == code_stamp()
 
 
 def python_for_dev() -> str:
@@ -78,7 +92,7 @@ def python_for_dev() -> str:
 def start_hidden() -> None:
     LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
     log = LOG_FILE.open("ab")
-    cmd = [python_for_dev(), str(ROOT / "scripts" / "dev.py")]
+    cmd = [python_for_dev(), str(ROOT / "scripts" / "dev.py"), "--app"]
     if IS_WINDOWS:
         flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
         subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=log, creationflags=flags)
@@ -114,11 +128,12 @@ def open_app(env: dict[str, str]) -> None:
 def main() -> None:
     background = "--background" in sys.argv[1:]
     env = read_env()
-    if not (responds(API_URL) and responds(APP_URL)):
+    if not up_to_date(health()):
+        # dev.py stops an older instance (dev mode or outdated code) before starting.
         start_hidden()
-        deadline = time.monotonic() + 180  # first run installs dependencies
+        deadline = time.monotonic() + 300  # first run installs dependencies and builds
         while time.monotonic() < deadline:
-            if responds(API_URL) and responds(APP_URL):
+            if up_to_date(health()):
                 break
             time.sleep(1)
     if not background:

@@ -1,5 +1,7 @@
 """Hub-level endpoints: health and the list of enabled modules."""
 
+import os
+
 from fastapi import APIRouter
 from pydantic import BaseModel
 from sqlalchemy import text
@@ -23,6 +25,11 @@ class HealthOut(BaseModel):
     version: str
     app_name: str
     modules: list[ModuleOut]
+    # "app" when started by `scripts/dev.py --app` (no reload, built frontend), else "dev".
+    mode: str
+    # Fingerprint of the code this process was started with (empty in dev mode); the desktop
+    # shortcut compares it with the files on disk to restart after a `git pull`.
+    code_stamp: str
 
 
 @router.get("/health", response_model=HealthOut)
@@ -34,6 +41,8 @@ def health(session: SessionDep) -> HealthOut:
         version=__version__,
         app_name=settings.app_name,
         modules=[ModuleOut(key=m.key, name=m.name) for m in enabled_modules(settings)],
+        mode=os.environ.get("HUB_RUN_MODE", "dev"),
+        code_stamp=os.environ.get("HUB_CODE_STAMP", ""),
     )
 
 

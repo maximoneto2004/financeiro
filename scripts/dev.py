@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""One command to set up and run Financeiro locally (Windows, macOS and Linux).
+"""One command to set up and run the hub locally (Windows, macOS and Linux).
 
-    python scripts/dev.py            # install what is missing, migrate, seed, start API + web
+    python scripts/dev.py            # dev mode: API with auto-reload + Vite (hot reload)
+    python scripts/dev.py --app      # app mode for daily use: built frontend, no reload
     python scripts/dev.py --no-demo     # first run without fictitious demo data
     python scripts/dev.py --clear-demo  # remove the demo data, then start
     python scripts/dev.py --setup       # only install, migrate and seed
 
-The API listens on http://127.0.0.1:8000 and the web app on http://127.0.0.1:5173.
+Dev mode: API on http://127.0.0.1:8000, app on http://127.0.0.1:5173 (Vite proxies /api).
+App mode: one light process on http://127.0.0.1:8000 serving both the API and the app; the
+frontend is rebuilt automatically when its sources change (e.g. after `git pull`).
 """
 
 from __future__ import annotations
@@ -78,6 +81,52 @@ def setup_backend() -> None:
         stamp.write_text(digest(BACKEND / "pyproject.toml"))
 
 
+# Everything that changes what the app does. The fingerprint decides when to rebuild the
+# frontend, and the desktop shortcut compares it with the running server to restart after a pull.
+FRONTEND_INPUTS = ["src", "public", "index.html", "package-lock.json", "vite.config.ts"]
+SKIP_DIRS = {
+    "__pycache__",
+    "node_modules",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".pytest_cache",
+}
+
+
+def tree_digest(paths: list[Path]) -> str:
+    h = hashlib.sha256()
+    for base in paths:
+        files = [base] if base.is_file() else sorted(base.rglob("*")) if base.is_dir() else []
+        for f in files:
+            if not f.is_file() or SKIP_DIRS.intersection(f.parts):
+                continue
+            h.update(f.relative_to(ROOT).as_posix().encode())
+            h.update(f.read_bytes())
+    return h.hexdigest()
+
+
+def frontend_stamp() -> str:
+    inputs = [FRONTEND / name for name in FRONTEND_INPUTS]
+    return tree_digest(inputs + sorted(FRONTEND.glob("tsconfig*.json")))
+
+
+def code_stamp() -> str:
+    backend = [BACKEND / "app", BACKEND / "alembic", BACKEND / "pyproject.toml"]
+    return tree_digest(backend)[:16] + frontend_stamp()[:16]
+
+
+def build_frontend() -> None:
+    """Build frontend/dist when its sources changed since the last build."""
+    stamp_file = FRONTEND / "dist" / ".build-stamp"
+    current = frontend_stamp()
+    built = (FRONTEND / "dist" / "index.html").exists() and stamp_file.exists()
+    if built and stamp_file.read_text() == current:
+        return
+    log("Gerando a versão otimizada do app (só quando o código muda)…")
+    run([npm(), "run", "build:app"], FRONTEND)
+    stamp_file.write_text(current)
+
+
 def setup_frontend() -> None:
     stamp = FRONTEND / "node_modules" / ".deps-stamp"
     if needs_refresh(stamp, FRONTEND / "package-lock.json"):
@@ -128,7 +177,9 @@ def pids_on_port(port: int) -> set[int]:
                 pids.add(int(parts[4]))
     elif shutil.which("lsof"):
         out = subprocess.run(
-            ["lsof", "-ti", f"tcp:{port}", "-sTCP:LISTEN"], capture_output=True, text=True
+            ["lsof", "-ti", f"tcp:{port}", "-sTCP:LISTEN"],
+            capture_output=True,
+            text=True,
         )
         pids.update(int(p) for p in out.stdout.split() if p.isdigit())
     return pids
@@ -170,31 +221,35 @@ CHILD_ENV = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
 def spawn(cmd: list[str], cwd: Path) -> subprocess.Popen[bytes]:
     if IS_WINDOWS:
         return subprocess.Popen(
-            cmd, cwd=cwd, env=CHILD_ENV, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP
+            cmd,
+            cwd=cwd,
+            env=CHILD_ENV,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
         )
     return subprocess.Popen(cmd, cwd=cwd, env=CHILD_ENV, start_new_session=True)
 
 
-def start() -> None:
+def uvicorn(*extra: str) -> list[str]:
+    return [str(VENV_PY), "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
+            "--port", str(API_PORT), *extra]  # fmt: skip
+
+
+def start(app_mode: bool) -> None:
     free_ports()
-    procs = [
-        spawn(
-            [
-                str(VENV_PY),
-                "-m",
-                "uvicorn",
-                "app.main:app",
-                "--host",
-                "127.0.0.1",
-                "--port",
-                "8000",
-                "--reload",
-            ],
-            BACKEND,
-        ),
-        spawn([npm(), "run", "dev"], FRONTEND),
-    ]
-    log("API: http://127.0.0.1:8000/docs  ·  App: http://127.0.0.1:5173")
+    if app_mode:
+        # No reloader: the reloader alone kept a CPU core busy scanning the venv.
+        CHILD_ENV.update(HUB_RUN_MODE="app", HUB_CODE_STAMP=code_stamp())
+        procs = [spawn(uvicorn(), BACKEND)]
+        log(f"App: http://127.0.0.1:{API_PORT}  ·  API: http://127.0.0.1:{API_PORT}/docs")
+    else:
+        # Watch only the source folders (never .venv or data/); watchfiles uses OS events.
+        CHILD_ENV.update(HUB_RUN_MODE="dev", APP_BASE_URL=f"http://127.0.0.1:{WEB_PORT}")
+        reload = ["--reload", "--reload-dir", "app", "--reload-dir", "alembic"]
+        procs = [
+            spawn(uvicorn(*reload), BACKEND),
+            spawn([npm(), "run", "dev"], FRONTEND),
+        ]
+        log(f"API: http://127.0.0.1:{API_PORT}/docs  ·  App: http://127.0.0.1:{WEB_PORT}")
     log("Ctrl+C para parar.")
     try:
         while all(p.poll() is None for p in procs):
@@ -220,13 +275,20 @@ def main() -> None:
     parser.add_argument("--no-demo", action="store_true", help="não cria dados fictícios")
     parser.add_argument("--clear-demo", action="store_true", help="apaga os dados fictícios")
     parser.add_argument("--setup", action="store_true", help="só instala, migra e popula")
+    parser.add_argument(
+        "--app",
+        action="store_true",
+        help="modo app: front já gerado, sem recarga automática",
+    )
     args = parser.parse_args()
 
     setup_backend()
     setup_frontend()
+    if args.app:
+        build_frontend()
     migrate_and_seed(demo=not args.no_demo, clear_demo=args.clear_demo)
     if not args.setup:
-        start()
+        start(app_mode=args.app)
 
 
 if __name__ == "__main__":

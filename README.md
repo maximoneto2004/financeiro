@@ -126,15 +126,28 @@ O andamento está em [`CLAUDE.md`](CLAUDE.md#status).
 
 ## Como rodar
 
+Há dois modos. Para o **uso do dia a dia**:
+
+```bash
+python scripts/dev.py --app
+```
+
+Sobe um único processo leve em http://127.0.0.1:8000, que serve a API e o app já gerado (sem
+Vite nem Node rodando, sem recarga automática). O app é gerado de novo sozinho quando o código do
+frontend muda, por exemplo depois de um `git pull`.
+
+Para **desenvolver** (recarrega a API e a tela a cada alteração):
+
 ```bash
 python scripts/dev.py
 ```
 
-Na primeira vez ele cria o ambiente virtual, instala as dependências, cria o banco e coloca
-**dados fictícios** para você ver a interface funcionando. Depois abra:
-
-- App: http://127.0.0.1:5173
+- App: http://127.0.0.1:5173 (Vite, com recarga instantânea)
 - API (documentação interativa): http://127.0.0.1:8000/docs
+
+Na primeira vez qualquer um dos dois cria o ambiente virtual, instala as dependências, cria o
+banco e coloca **dados fictícios** para você ver a interface funcionando. Um modo derruba o outro
+se ele estiver rodando.
 
 Outros comandos:
 
@@ -145,12 +158,14 @@ Outros comandos:
 | `python scripts/dev.py --setup` | Só instala, migra e popula, sem subir |
 | `python scripts/check.py` | Lint, tipos e testes do backend e do frontend |
 
-Quem tem `make` pode usar `make dev`, `make setup` e `make check`.
+Quem tem `make` pode usar `make app`, `make dev`, `make setup` e `make check`.
 
 ### Atalho na Área de Trabalho (Windows)
 
 Crie um atalho para `pythonw.exe C:\caminho\do\projeto\scripts\abrir.py`. Ele sobe o sistema
-em segundo plano (se ainda não estiver rodando) e abre o app numa janela própria do Chrome/Edge.
+no modo do dia a dia em segundo plano (se ainda não estiver rodando) e abre o app
+(http://127.0.0.1:8000) numa janela própria do Chrome/Edge. Se o código mudou desde que o
+servidor subiu (depois de um `git pull`), ele reinicia o servidor antes de abrir.
 
 ### Iniciar junto com o Windows
 
@@ -203,7 +218,7 @@ No Claude Code: `claude mcp add meu-hub -- <python do venv> -m app.mcp_server`.
 ```
 backend/    API em FastAPI, SQLAlchemy, Alembic e SQLite (app/modules/<módulo>)
 frontend/   React, Vite, TypeScript e Tailwind (src/modules/<módulo>)
-scripts/    dev.py (sobe tudo), check.py (qualidade) e abrir.py (atalho)
+scripts/    dev.py (sobe tudo; --app = modo do dia a dia), check.py (qualidade) e abrir.py (atalho)
 data/       banco, relatórios e anexos locais (ignorados pelo Git)
 ```
 

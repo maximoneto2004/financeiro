@@ -24,6 +24,7 @@ dev = [
     "pytest>=9.0",
     "ruff>=0.17",
     "mypy>=2.0",
+    "watchfiles>=1.1",  # efficient file watching for `uvicorn --reload` (dev mode only)
 ]
 
 mcp = [

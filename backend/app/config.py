@@ -78,7 +78,9 @@ class Settings(BaseSettings):
     agenda_sync_minutes: int = 30
     # Public address of the API, used for the OAuth redirect back from Google.
     api_base_url: str = "http://127.0.0.1:8000"
-    app_base_url: str = "http://127.0.0.1:5173"
+    # Where the browser app lives (the OAuth callback sends the user back there). In app mode the
+    # API serves the built frontend itself; `scripts/dev.py` points this at Vite in dev mode.
+    app_base_url: str = "http://127.0.0.1:8000"
 
     @property
     def agenda_ics_urls(self) -> list[str]:
