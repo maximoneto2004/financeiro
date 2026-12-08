@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ProgressBar } from "../../components/Progress";
-import { Button, Card, Empty } from "../../components/ui";
+import { Donut } from "../../components/charts";
+import { Button, Card, Collapsible, Empty } from "../../components/ui";
+import { PALETTE } from "../../lib/chartTheme";
 import { toISODate } from "../../lib/dates";
 import { formatDate } from "../../lib/format";
 import {
@@ -10,6 +12,7 @@ import {
   nutritionApi,
   scaled,
   toEntryInput,
+  type Entry,
   type Food,
   type InterpretedItem,
   type Meal,
@@ -55,9 +58,62 @@ export function DayPage() {
         )}
       </div>
       <Totals day={day} />
+      <Breakdown day={day} />
       <TellYourDay key={day} day={day} />
       <Diary day={day} />
     </div>
+  );
+}
+
+function Breakdown({ day }: { day: string }) {
+  const entries = useQuery({
+    queryKey: ["nutrition-entries", day],
+    queryFn: () => nutritionApi.entries(day),
+  });
+  const list = entries.data ?? [];
+  if (!list.length) return null;
+  const sum = (pick: (e: Entry) => number) => list.reduce((s, e) => s + pick(e), 0);
+  // kcal from each macro (4 / 4 / 9 kcal per gram); values are in decigrams.
+  const macros = [
+    {
+      key: "p",
+      label: "Proteína",
+      color: PALETTE[0],
+      cents: Math.round((sum((e) => e.protein_dg) * 4) / 10),
+    },
+    {
+      key: "c",
+      label: "Carboidrato",
+      color: PALETTE[1],
+      cents: Math.round((sum((e) => e.carbs_dg) * 4) / 10),
+    },
+    {
+      key: "g",
+      label: "Gordura",
+      color: PALETTE[2],
+      cents: Math.round((sum((e) => e.fat_dg) * 9) / 10),
+    },
+  ];
+  const meals = MEALS.map((m, i) => ({
+    key: m.key,
+    label: m.label,
+    color: PALETTE[i],
+    cents: list.filter((e) => e.meal === m.key).reduce((s, e) => s + e.kcal, 0),
+  })).filter((m) => m.cents > 0);
+  const kcal = (n: number) => `${n} kcal`;
+  return (
+    <Collapsible id="nutrition:breakdown" title="Como foi o dia" summary={kcal(sum((e) => e.kcal))}>
+      <div className="grid gap-6 xl:grid-cols-2">
+        <div>
+          <p className="mb-3 text-sm font-medium text-slate-600">De onde vieram as calorias</p>
+          <Donut slices={macros} centerLabel="dos macros" format={kcal} />
+        </div>
+        <div>
+          <p className="mb-3 text-sm font-medium text-slate-600">Calorias por refeição</p>
+          <Donut slices={meals} centerLabel="no dia" format={kcal} />
+        </div>
+      </div>
+    </Collapsible>
   );
 }
 

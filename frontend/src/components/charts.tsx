@@ -35,89 +35,94 @@ export function Donut({
   const total = slices.reduce((sum, s) => sum + s.cents, 0);
   if (!total) return <p className="py-8 text-center text-sm text-slate-500">{emptyText}</p>;
   return (
-    <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-start">
-      <div className="relative h-52 w-52 shrink-0" role="img" aria-label={centerLabel}>
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              data={slices}
-              dataKey="cents"
-              nameKey="label"
-              innerRadius="62%"
-              outerRadius="96%"
-              startAngle={90}
-              endAngle={-270}
-              stroke="#ffffff"
-              strokeWidth={2}
-              isAnimationActive={false}
-              onMouseEnter={(_, index) => setHover(slices[index]?.key ?? null)}
-              onMouseLeave={() => setHover(null)}
-              onClick={(_, index) => {
-                const key = slices[index]?.key;
-                if (key && onSelect && (!selectable || selectable(key))) onSelect(key);
-              }}
-            >
-              {slices.map((s) => (
-                <Cell
-                  key={s.key}
-                  fill={s.color}
-                  fillOpacity={hover && hover !== s.key ? 0.35 : 1}
-                  cursor={onSelect && (!selectable || selectable(s.key)) ? "pointer" : undefined}
-                />
-              ))}
-            </Pie>
-            <Tooltip
-              formatter={(value, name) => [
-                `${format(Number(value))} · ${share(Number(value), total)}`,
-                name,
-              ]}
-            />
-          </PieChart>
-        </ResponsiveContainer>
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-xs text-slate-500">{centerLabel}</span>
-          <span className="text-lg font-semibold tabular-nums">{format(total)}</span>
+    <div className="@container">
+      <div className="flex flex-col items-center gap-5 @lg:flex-row @lg:items-start">
+        <div className="relative h-52 w-52 shrink-0" role="img" aria-label={centerLabel}>
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie
+                data={slices}
+                dataKey="cents"
+                nameKey="label"
+                innerRadius="62%"
+                outerRadius="96%"
+                startAngle={90}
+                endAngle={-270}
+                stroke="#ffffff"
+                strokeWidth={2}
+                isAnimationActive={false}
+                onMouseEnter={(_, index) => setHover(slices[index]?.key ?? null)}
+                onMouseLeave={() => setHover(null)}
+                onClick={(_, index) => {
+                  const key = slices[index]?.key;
+                  if (key && onSelect && (!selectable || selectable(key))) onSelect(key);
+                }}
+              >
+                {slices.map((s) => (
+                  <Cell
+                    key={s.key}
+                    fill={s.color}
+                    fillOpacity={hover && hover !== s.key ? 0.35 : 1}
+                    cursor={onSelect && (!selectable || selectable(s.key)) ? "pointer" : undefined}
+                  />
+                ))}
+              </Pie>
+              <Tooltip
+                formatter={(value, name) => [
+                  `${format(Number(value))} · ${share(Number(value), total)}`,
+                  name,
+                ]}
+              />
+            </PieChart>
+          </ResponsiveContainer>
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+            <span className="text-xs text-slate-500">{centerLabel}</span>
+            <span className="text-lg font-semibold tabular-nums">{format(total)}</span>
+          </div>
         </div>
+        <ul className="w-full min-w-0 flex-1 space-y-0.5 text-sm">
+          {slices.map((s) => {
+            const clickable = onSelect && (!selectable || selectable(s.key));
+            const row = (
+              <>
+                <span
+                  className="h-3 w-3 shrink-0 rounded-sm"
+                  style={{ backgroundColor: s.color }}
+                />
+                <span className="min-w-0 flex-1 truncate">{s.label}</span>
+                <span className="tabular-nums">{format(s.cents)}</span>
+                <span className="w-12 text-right text-xs text-slate-500 tabular-nums">
+                  {share(s.cents, total)}
+                </span>
+                <span className="w-3 text-slate-400">{clickable ? "›" : ""}</span>
+              </>
+            );
+            return (
+              <li
+                key={s.key}
+                onMouseEnter={() => setHover(s.key)}
+                onMouseLeave={() => setHover(null)}
+              >
+                {clickable ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelect(s.key)}
+                    className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-slate-50 ${hover === s.key ? "bg-slate-50" : ""}`}
+                  >
+                    {row}
+                  </button>
+                ) : (
+                  <div
+                    className={`flex items-center gap-2 rounded-md px-2 py-1.5 ${hover === s.key ? "bg-slate-50" : ""}`}
+                  >
+                    {row}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </div>
-      <ul className="w-full min-w-0 flex-1 space-y-0.5 text-sm">
-        {slices.map((s) => {
-          const clickable = onSelect && (!selectable || selectable(s.key));
-          const row = (
-            <>
-              <span className="h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: s.color }} />
-              <span className="min-w-0 flex-1 truncate">{s.label}</span>
-              <span className="tabular-nums">{format(s.cents)}</span>
-              <span className="w-12 text-right text-xs text-slate-500 tabular-nums">
-                {share(s.cents, total)}
-              </span>
-              <span className="w-3 text-slate-400">{clickable ? "›" : ""}</span>
-            </>
-          );
-          return (
-            <li
-              key={s.key}
-              onMouseEnter={() => setHover(s.key)}
-              onMouseLeave={() => setHover(null)}
-            >
-              {clickable ? (
-                <button
-                  type="button"
-                  onClick={() => onSelect(s.key)}
-                  className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-slate-50 ${hover === s.key ? "bg-slate-50" : ""}`}
-                >
-                  {row}
-                </button>
-              ) : (
-                <div
-                  className={`flex items-center gap-2 rounded-md px-2 py-1.5 ${hover === s.key ? "bg-slate-50" : ""}`}
-                >
-                  {row}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
     </div>
   );
 }

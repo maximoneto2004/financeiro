@@ -10,7 +10,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Badge, Button, Card, Empty, StatCard } from "../../components/ui";
+import { Donut } from "../../components/charts";
+import { Badge, Button, Card, Collapsible, Empty, StatCard } from "../../components/ui";
+import { BLUE_RAMP } from "../../lib/chartTheme";
 import { toISODate } from "../../lib/dates";
 import { formatDate } from "../../lib/format";
 import { MOODS, journalApi, parseTags, type DayView, type Entry } from "./api";
@@ -68,7 +70,7 @@ export function JournalPage() {
           {view.data ? <EntryEditor key={day} view={view.data} /> : <Empty>Carregando…</Empty>}
         </Card>
         {view.data && view.data.on_this_day.length > 0 && (
-          <Card title="Neste dia">
+          <Collapsible id="journal:on-this-day" title="Neste dia">
             <ul className="space-y-3">
               {view.data.on_this_day.map(([label, e]) => (
                 <li key={e.day} className="text-sm">
@@ -79,7 +81,7 @@ export function JournalPage() {
                 </li>
               ))}
             </ul>
-          </Card>
+          </Collapsible>
         )}
         <Recent onOpen={setDay} />
       </div>
@@ -265,7 +267,7 @@ function Stats() {
           hint={`energia ${fmt(s.average_energy)}`}
         />
       </div>
-      <Card title="Humor nos últimos 30 dias">
+      <Collapsible id="journal:mood" title="Humor nos últimos 30 dias">
         {s.entries === 0 ? (
           <Empty>Escreva alguns dias para ver o gráfico.</Empty>
         ) : (
@@ -303,9 +305,27 @@ function Stats() {
             </ResponsiveContainer>
           </div>
         )}
-      </Card>
+      </Collapsible>
+      {s.entries > 0 && (
+        <Collapsible
+          id="journal:mood-split"
+          title="Como foram os dias"
+          summary={`${s.entries} dias`}
+        >
+          <Donut
+            slices={MOODS.map((m) => ({
+              key: String(m.value),
+              label: `${m.emoji} ${m.label}`,
+              color: BLUE_RAMP[m.value + 1],
+              cents: s.days.filter(([, mood]) => mood === m.value).length,
+            })).filter((x) => x.cents > 0)}
+            centerLabel="dias com humor"
+            format={(n) => `${n} dia${n === 1 ? "" : "s"}`}
+          />
+        </Collapsible>
+      )}
       {s.mood_by_weekday.some((v) => v !== null) && (
-        <Card title="Humor por dia da semana">
+        <Collapsible id="journal:weekday" title="Humor por dia da semana">
           <ul className="space-y-1.5 text-sm">
             {s.mood_by_weekday.map((v, i) => (
               <li key={i} className="flex items-center gap-3">
@@ -320,10 +340,14 @@ function Stats() {
               </li>
             ))}
           </ul>
-        </Card>
+        </Collapsible>
       )}
       {s.top_tags.length > 0 && (
-        <Card title="Assuntos mais frequentes">
+        <Collapsible
+          id="journal:tags"
+          summary={`${s.top_tags.length}`}
+          title="Assuntos mais frequentes"
+        >
           <div className="flex flex-wrap gap-2">
             {s.top_tags.map(([tag, n]) => (
               <Badge key={tag} tone="blue">
@@ -331,7 +355,7 @@ function Stats() {
               </Badge>
             ))}
           </div>
-        </Card>
+        </Collapsible>
       )}
     </div>
   );

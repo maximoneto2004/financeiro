@@ -9,11 +9,18 @@ import { api, type AiTool, type Owner, type RecurringCharge } from "./api";
 // Known groups keep their color; anything else follows, in alphabetical order.
 const GROUP_ORDER = ["IA", "Streaming", "Software"];
 
+/** "Assinaturas › Streaming" -> "Streaming"; "Moradia › Aluguel" -> "Moradia". */
+function groupOf(category: string | null): string {
+  if (!category) return "Sem categoria";
+  const parts = category.split(/\s*(?:›|>|\/)\s*/);
+  return parts[0] === "Assinaturas" && parts[1] ? parts[1] : parts[0];
+}
+
 function SplitCard({ charges, tools }: { charges: RecurringCharge[]; tools: AiTool[] }) {
   const totals = new Map<string, number>();
   const add = (group: string, cents: number) => totals.set(group, (totals.get(group) ?? 0) + cents);
   tools.forEach((t) => add("IA", t.monthly_cents));
-  charges.forEach((c) => add(c.category ?? "Sem categoria", c.monthly_cents));
+  charges.forEach((c) => add(groupOf(c.category), c.monthly_cents));
   const extra = [...totals.keys()].filter((g) => !GROUP_ORDER.includes(g)).sort();
   const order = [...GROUP_ORDER, ...extra];
   const slices = foldSlices(
@@ -74,10 +81,8 @@ export function SubscriptionsPage({ owner }: { owner: Owner }) {
         />
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <SplitCard charges={active} tools={data.ai_tools} />
-        {data.ai_tools.length > 0 && <AiToolsCard tools={data.ai_tools} />}
-      </div>
+      <SplitCard charges={active} tools={data.ai_tools} />
+      {data.ai_tools.length > 0 && <AiToolsCard tools={data.ai_tools} />}
 
       <Collapsible id="finance:subscriptions-active" title="Cobranças recorrentes">
         <p className="mb-3 text-xs text-slate-500">

@@ -10,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Button, Card, Empty, StatCard } from "../../components/ui";
+import { Collapsible, Button, Empty, StatCard } from "../../components/ui";
 import { toISODate } from "../../lib/dates";
 import { formatDate } from "../../lib/format";
 import { grams, nutritionApi, type Goals } from "./api";
@@ -50,7 +50,7 @@ export function HistoryPage() {
           hint={data.goals.protein_g ? `meta ${data.goals.protein_g} g` : undefined}
         />
       </div>
-      <Card title="Calorias por dia (últimos 30 dias)">
+      <Collapsible id="nutrition:history" title="Calorias por dia (últimos 30 dias)">
         {points.length === 0 ? (
           <Empty>Nenhum dia registrado ainda.</Empty>
         ) : (
@@ -85,7 +85,7 @@ export function HistoryPage() {
             </ResponsiveContainer>
           </div>
         )}
-      </Card>
+      </Collapsible>
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <GoalsForm goals={data.goals} />
         <CustomFoodForm />
@@ -119,7 +119,7 @@ function GoalsForm({ goals }: { goals: Goals }) {
     ["fat_g", "Gordura (g)"],
   ];
   return (
-    <Card title="Metas diárias">
+    <Collapsible id="nutrition:goals" defaultOpen={false} title="Metas diárias">
       <div className="grid grid-cols-2 gap-3 text-sm">
         {fields.map(([key, label]) => (
           <label key={key} className="flex flex-col gap-1">
@@ -137,7 +137,7 @@ function GoalsForm({ goals }: { goals: Goals }) {
         Salvar metas
       </Button>
       {save.isSuccess && <span className="ml-3 text-sm text-emerald-700">Salvo.</span>}
-    </Card>
+    </Collapsible>
   );
 }
 
@@ -171,7 +171,7 @@ function CustomFoodForm() {
     ["portion", "Porção (g, opcional)"],
   ];
   return (
-    <Card title="Meus alimentos">
+    <Collapsible id="nutrition:custom-foods" defaultOpen={false} title="Meus alimentos">
       <p className="mb-3 text-xs text-slate-500">
         Para o que não está na tabela TACO (whey, barra de proteína, receita da casa). Valores por
         100 g, do rótulo.
@@ -205,6 +205,6 @@ function CustomFoodForm() {
         Criar alimento
       </Button>
       {create.isSuccess && <span className="ml-3 text-sm text-emerald-700">Criado.</span>}
-    </Card>
+    </Collapsible>
   );
 }
