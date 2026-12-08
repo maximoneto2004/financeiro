@@ -337,7 +337,10 @@ def tidy_company(name: str) -> str:
         last = _plain(words[-1])
         if last in _ROMAN:
             break
-        if last in _COMPANY_SUFFIX or last in LOCATION_WORDS or len(words[-1]) <= 2:
+        # Country/city codes at the end ("FORTALEZA BRA"), but a whole word like "Brasil"
+        # may be part of the name ("Sorte Mais Brasil").
+        location = last in LOCATION_WORDS and (len(last) <= 3 or last == "fortaleza")
+        if last in _COMPANY_SUFFIX or location or len(words[-1]) <= 2:
             words.pop()
             continue
         break
@@ -361,6 +364,8 @@ def _merchant(description: str) -> tuple[str, str, bool]:
         return known[0], known[1], False
     owners = get_settings().owner_name_list
     found = counterparty(description)
+    if found is None and _TRANSFER_WORDS.search(_plain(description)):
+        return "pix:none", "Pix sem identificação", False
     if found:
         name, person = found
         if owners and is_own_name(name, owners):
@@ -373,6 +378,9 @@ def _merchant(description: str) -> tuple[str, str, bool]:
         return f"cp:{_plain(bare)}", short_person(bare), True
     key = merchant_key(re.sub(r"[.\-/]", " ", description))
     pretty = tidy_company(_pretty(re.sub(r"\.com\b", "", description)))
+    tail = _plain(description.split()[-1]) if description.split() else ""
+    if tail in {"brasil", "brazil"} and tail not in _plain(pretty):
+        pretty = f"{pretty} {tail}"  # a word like "Brasil" that is part of the name
     if len(pretty.split()) < 2:  # _pretty dropped a leading city name: keep the whole name
         words = re.sub(r"[*#]+", " ", description).split()
         while len(words) > 1 and _plain(words[0]) in ACQUIRER_PREFIXES:
