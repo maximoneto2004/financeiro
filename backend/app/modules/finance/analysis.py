@@ -22,7 +22,7 @@ from app.api.deps import OwnerFilter
 from app.config import get_settings
 from app.modules.finance.insights import base_query, month_bounds, shift_month
 from app.modules.finance.models import Account, AccountType, Category, CategoryKind, Transaction
-from app.modules.finance.recurring import _pretty, merchant_key
+from app.modules.finance.recurring import _pretty, brand, merchant_key
 from app.modules.finance.report import ACCOUNT_KIND, looks_like_person
 
 UNCATEGORIZED_COLOR = "#a1a1aa"
@@ -130,7 +130,15 @@ def payer_name(description: str) -> str:
         return short_person(name) if person else name
     if _TRANSFER_WORDS.search(_plain(description)):
         return "Sem identificação"  # a Pix/transfer whose text carries no name
-    pretty = _pretty(_DOC.sub(" ", description)).strip()
+    text = re.sub(r"\bon\s*line\b", " ", _DOC.sub(" ", description), flags=re.IGNORECASE)
+    if re.search(r"\b(estorno|reembolso|cashback|devolu)", _plain(text)):
+        rest = re.sub(
+            r"\b(estorno|reembolso|cashback|devolu\w*|de|da|do|compra|credito)\b",
+            " ",
+            _plain(text),
+        ).strip()
+        return f"Estorno · {_pretty(rest)}" if rest else "Estornos"
+    pretty = _pretty(text).strip()
     if not pretty or _plain(pretty) in _FILLER:
         return "Sem identificação"
     return pretty
@@ -243,13 +251,35 @@ def _brl(cents: int) -> str:
     return f"R$ {text}"
 
 
+# Big everyday merchants whose card descriptions vary a lot ("IFD*", "IFOOD.COM AGENCIA…").
+# Kept apart from recurring.BRANDS so they are never taken for subscriptions.
+_EVERYDAY = (
+    (re.compile(r"\b(ifood|ifd)\b"), "ifood", "iFood"),
+    (re.compile(r"\buber\b"), "uber", "Uber"),
+    (re.compile(r"\b99\s*(app|pop|tecnologia|taxi)"), "99", "99"),
+    (re.compile(r"\brappi\b"), "rappi", "Rappi"),
+    (re.compile(r"\bmercado\s*livre|\bmercadolivre"), "mercadolivre", "Mercado Livre"),
+    (re.compile(r"\bshopee\b"), "shopee", "Shopee"),
+    (re.compile(r"\b(aliexpress|alibaba)\b"), "aliexpress", "AliExpress"),
+    (re.compile(r"\bshein\b"), "shein", "Shein"),
+)
+
+
 def _merchant(description: str) -> tuple[str, str, bool]:
     """Grouping key, display name and whether it is a person (Pix to someone)."""
+    plain = re.sub(r"[^a-z0-9 ]+", " ", _plain(description))
+    for pattern, key, name in _EVERYDAY:
+        if pattern.search(plain):
+            return key, name, False
+    known = brand(description)
+    if known:
+        return known[0], known[1], False
     found = counterparty(description)
     if found:
         name, person = found
         return f"cp:{_plain(name)}", short_person(name) if person else name, person
-    return merchant_key(description) or description.lower(), _pretty(description), False
+    key = merchant_key(re.sub(r"[.\-/]", " ", description))
+    return key or description.lower(), _pretty(re.sub(r"\.com\b", "", description)), False
 
 
 def analyze(session: Session, owner: OwnerFilter, year: int, month: int, today: date) -> Analysis:
@@ -297,6 +327,8 @@ def analyze(session: Session, owner: OwnerFilter, year: int, month: int, today: 
         s.cents += cents
         s.count += 1
         name = "Você mesmo (outra conta)" if label == OWN else payer_name(desc)
+        if label == REFUNDS and not name.startswith("Estorno"):
+            name = "Estornos e créditos"
         p = payers.setdefault(name.lower(), Slice(name.lower(), name, SOURCE_COLORS[label]))
         p.cents += cents
         p.count += 1

@@ -63,6 +63,12 @@ def base_query[*Ts](stmt: Select[*Ts], owner: OwnerFilter) -> Select[*Ts]:
     return stmt
 
 
+def counted_end(start: date, end: date, today: date) -> date:
+    """End (exclusive) of what already happened: in the current month, entries dated after
+    today (card installments, scheduled payments) are left out."""
+    return min(end, today + timedelta(days=1)) if start <= today < end else end
+
+
 def totals(session: Session, owner: OwnerFilter, start: date, end: date) -> tuple[int, int]:
     """(income_cents, expense_cents) with expense as a positive number."""
     amount = Transaction.amount_cents

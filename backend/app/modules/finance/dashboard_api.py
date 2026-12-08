@@ -20,6 +20,7 @@ from app.modules.finance.insights import (
     ExpectedIncome,
     Forecast,
     base_query,
+    counted_end,
     delivery_summary,
     expected_incomes,
     expenses_by_category,
@@ -94,7 +95,8 @@ def dashboard(
     py, pm = shift_month(year, mon, -1)
     prev = month_bounds(py, pm)
 
-    income, expense = totals(session, owner, start, end)
+    counted = counted_end(start, end, clock.today())
+    income, expense = totals(session, owner, start, counted)
     p_income, p_expense = totals(session, owner, *prev)
 
     evolution = []
@@ -105,7 +107,7 @@ def dashboard(
 
     by_owner = []
     for o in (OwnerFilter.PF, OwnerFilter.PJ):
-        i, e = totals(session, o, start, end)
+        i, e = totals(session, o, start, counted)
         by_owner.append(OwnerTotals(owner=o.value, income_cents=i, expense_cents=e))
 
     top = session.scalars(

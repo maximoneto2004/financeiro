@@ -8,9 +8,10 @@ from datetime import date
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app import clock
 from app.api.deps import OwnerFilter
 from app.core_models import AppMeta
-from app.modules.finance.insights import base_query, month_bounds, totals
+from app.modules.finance.insights import base_query, counted_end, month_bounds, totals
 from app.modules.finance.models import (
     Account,
     Budget,
@@ -134,7 +135,8 @@ def monthly_goal(session: Session, month: str) -> MonthlyGoal | None:
 
 def monthly_goal_status(session: Session, month: str, owner: OwnerFilter) -> MonthlyGoalStatus:
     year, mon = (int(p) for p in month.split("-"))
-    income, expense = totals(session, owner, *month_bounds(year, mon))
+    start, end = month_bounds(year, mon)
+    income, expense = totals(session, owner, start, counted_end(start, end, clock.today()))
     goal = monthly_goal(session, month)
     max_spend = goal.max_spend_cents if goal else None
     save_target = goal.save_target_cents if goal else None

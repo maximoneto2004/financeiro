@@ -58,3 +58,20 @@ export function share(part: number, total: number): string {
   const pct = (part / total) * 100;
   return `${pct < 10 ? pct.toFixed(1).replace(".", ",") : Math.round(pct)}%`;
 }
+
+/**
+ * Y domain with breathing room, so a flat or nearly flat series does not get repeated
+ * tick labels (e.g. "-2,7 mil" four times). Values in cents.
+ */
+export function paddedDomain(values: number[], includeZero = false): [number, number] {
+  if (!values.length) return [0, 1];
+  let min = Math.min(...values);
+  let max = Math.max(...values);
+  if (includeZero) {
+    min = Math.min(min, 0);
+    max = Math.max(max, 0);
+  }
+  const pad = Math.max((max - min) * 0.15, Math.max(Math.abs(min), Math.abs(max)) * 0.2, 10_000);
+  const step = 10 ** Math.max(2, Math.floor(Math.log10(pad)));
+  return [Math.floor((min - pad) / step) * step, Math.ceil((max + pad) / step) * step];
+}

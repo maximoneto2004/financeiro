@@ -11,6 +11,7 @@ import {
 } from "recharts";
 import { ProgressBar } from "../../components/Progress";
 import { Collapsible, Badge, Button, Empty } from "../../components/ui";
+import { paddedDomain } from "../../lib/chartTheme";
 import { formatBRL, formatCompactBRL, formatDate } from "../../lib/format";
 import { centsToInput, parseMoney } from "../../lib/money";
 import { api, type GoalsOverview, type Owner } from "./api";
@@ -150,6 +151,9 @@ function NetWorthCard({ data }: { data: GoalsOverview }) {
               <CartesianGrid stroke="#e2e8f0" vertical={false} />
               <XAxis dataKey="day" tick={{ fill: "#64748b", fontSize: 11 }} tickLine={false} />
               <YAxis
+                domain={paddedDomain(history.map((h) => h.value))}
+                tickCount={4}
+                allowDecimals={false}
                 tickFormatter={formatCompactBRL}
                 tick={{ fill: "#64748b", fontSize: 11 }}
                 tickLine={false}
