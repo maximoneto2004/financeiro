@@ -6,8 +6,6 @@
 *.sqlite
 *.sqlite3
 data/
-# Versioned reference data (public tables, no personal data)
-!backend/app/modules/nutrition/data/
 
 # Extratos e relatórios gerados (dados reais)
 *.ofx

@@ -66,3 +66,56 @@ export function FinanceToday() {
     </div>
   );
 }
+
+/** Money goals on "Hoje": net worth towards the next level, saving this month, reserves. */
+export function FinanceGoalsToday() {
+  const goals = useQuery({ queryKey: ["finance-goals", "all"], queryFn: () => api.goals("all") });
+  const g = goals.data;
+  if (!g) return <Empty>Carregando…</Empty>;
+  const next = g.net_worth.next_goal;
+  const save = g.monthly;
+  const funds = g.funds.filter((f) => f.target_cents);
+  return (
+    <div className="space-y-3 text-sm">
+      <div>
+        <p className="flex justify-between text-xs text-slate-500">
+          <span>{next ? `Patrimônio · próxima: ${next.name}` : "Patrimônio"}</span>
+          <span>
+            {formatBRL(g.net_worth.value_cents)}
+            {next ? ` de ${formatBRL(next.target_cents)}` : ""}
+          </span>
+        </p>
+        {next ? (
+          <ProgressBar share={next.share} className="mt-1" />
+        ) : (
+          <p className="text-emerald-700">Todas as metas de patrimônio batidas.</p>
+        )}
+      </div>
+      {save.save_target_cents ? (
+        <div>
+          <p className="flex justify-between text-xs text-slate-500">
+            <span>Guardar no mês</span>
+            <span>
+              {formatBRL(save.saved_cents)} de {formatBRL(save.save_target_cents)}
+            </span>
+          </p>
+          <ProgressBar share={save.save_share ?? 0} className="mt-1" />
+        </div>
+      ) : null}
+      {funds.slice(0, 3).map((f) => (
+        <div key={f.id}>
+          <p className="flex justify-between text-xs text-slate-500">
+            <span>{f.name}</span>
+            <span>
+              {formatBRL(f.balance_cents)} de {formatBRL(f.target_cents ?? 0)}
+            </span>
+          </p>
+          <ProgressBar share={f.share ?? 0} className="mt-1" />
+        </div>
+      ))}
+      <a className="text-xs text-teal-700 hover:underline" href="#/financas/metas">
+        Ver e ajustar metas
+      </a>
+    </div>
+  );
+}

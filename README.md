@@ -3,8 +3,8 @@
 Uma central pessoal que roda **só no seu computador**, organizada em módulos. O primeiro é
 **Finanças**: junta as contas bancárias (via Open Finance, pelo [Meu Pluggy](https://meu.pluggy.ai)),
 categoriza os gastos, separa pessoa física (PF) de pessoa jurídica (PJ) e mostra para onde o
-dinheiro está indo. Além dele: Treino, Alimentação (registro por áudio), Agenda, Hábitos e
-tarefas, Metas de vida, Documentos e vencimentos e Diário, tudo reunido na página **Hoje**.
+dinheiro está indo, com metas de patrimônio e de quanto guardar. Além dele: Agenda, Tarefas e
+Treino, tudo reunido na página **Hoje**.
 
 Qualquer pessoa pode clonar e usar: nada pessoal fica no código, tudo é configurado no `.env`, e
 você liga só os módulos que quiser (`MODULES=finance`).
@@ -43,20 +43,6 @@ ficam num banco SQLite na sua máquina e o servidor escuta apenas em `127.0.0.1`
 - Evolução por exercício (carga máxima e 1RM estimado), recordes pessoais comemorados ao salvar,
   metas de carga, sequência de semanas batendo a meta e medalhas.
 
-## Módulo Alimentação
-
-- Conte o que comeu por áudio (ou digitando): a transcrição roda no seu computador (Whisper) e a
-  IA separa alimentos, quantidades e refeições; os nutrientes vêm da tabela **TACO**
-  (NEPA/UNICAMP) com as medidas caseiras do IBGE. Você confere e ajusta tudo antes de salvar.
-- Totais do dia contra metas de calorias e macros, histórico de 30 dias e alimentos próprios
-  (whey, barras, receitas). O áudio nunca é guardado.
-
-Para gravar áudio, instale o Whisper local uma vez (baixa um modelo de ~500 MB na primeira
-transcrição): `backend/.venv/Scripts/pip install -e "backend[audio]"` no Windows, ou
-`backend/.venv/bin/pip install -e "backend[audio]"` no macOS/Linux. Para interpretar, use o
-Ollama (veja "IA") ou uma chave de IA paga. Sem nada disso, ainda dá para buscar e lançar
-alimentos à mão.
-
 ## Módulo Agenda
 
 Mostra os próximos 14 dias do seu Google Agenda (somente leitura) e coloca a agenda de amanhã no
@@ -73,40 +59,16 @@ tela de permissão OAuth (Externo, publicada) e um ID do cliente OAuth do tipo *
 computador**; ponha `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` no `.env` e clique em "Conectar
 com o Google" em Agenda. Os dois passo a passos também aparecem na tela.
 
-## Módulo Hábitos e tarefas
+## Módulo Tarefas
 
-Hábitos diários ou só em alguns dias da semana, de marcar ou de contar (ex.: 8 copos de água),
-com sequência atual, melhor sequência, aproveitamento dos últimos 30 dias e um mapa dos últimos
-3 meses (dá para marcar dias que passaram). Tarefas com prazo e prioridade, separadas em
-atrasadas, com prazo e sem prazo. O relatório diário mostra o que foi cumprido e as tarefas que
-vencem; o semanal e o mensal, o aproveitamento de cada hábito.
-
-## Módulo Metas de vida
-
-Metas por área (saúde, carreira, viagem…) medidas por **etapas**, por **número** (de 3 km para
-10 km, de 90 kg para 80 kg) ou feitas de uma vez. Com prazo, o app compara o progresso com o
-esperado para hoje e diz se você está adiantado, no ritmo ou atrasado. Completar a última etapa
-ou chegar ao número conclui a meta sozinho.
-
-## Módulo Documentos e vencimentos
-
-CNH, passaporte, garantias, seguros e contratos com data de validade, quantos dias antes avisar,
-onde está guardado e um anexo opcional (PDF ou foto, guardado em `data/documents`). O relatório
-diário lembra nos dias certos (no primeiro aviso, 30, 15, 7, 3 e 1 dia antes e semanalmente
-depois de vencido); o semanal e o mensal listam o que vence nas próximas semanas.
-
-## Módulo Diário
-
-Uma entrada por dia com humor, energia, texto livre e tags, uma pergunta do dia para inspirar,
-busca, gráfico de humor, humor por dia da semana e "neste dia" (o que você escreveu há 1 mês,
-6 meses, 1 ano). Os relatórios mostram só o humor médio e quantos dias você escreveu, nunca o
-texto.
+Tarefas com prazo e prioridade, separadas em atrasadas, com prazo e sem prazo. O relatório diário
+mostra as que vencem; o semanal e o mensal, quantas foram concluídas e o que vem pela frente.
 
 ## Página Hoje
 
-A página inicial junta um cartão por módulo ligado: dinheiro do mês e previsão, agenda do dia,
-hábitos para marcar, tarefas que vencem, treinos da semana, calorias do dia, metas que precisam
-de atenção, documentos vencendo e o humor do dia.
+A página inicial junta um cartão por módulo ligado: dinheiro do mês e previsão, metas de dinheiro
+(patrimônio rumo à próxima meta, quanto guardou no mês, reservas), agenda do dia, tarefas que
+vencem e treinos da semana.
 
 ## Relatórios
 
@@ -114,8 +76,7 @@ Os PDFs têm páginas no formato de celular, para ler direto no WhatsApp. O sema
 abrem com uma **nota de 0 a 100** (média das áreas, comparada com o período anterior), até 3
 alertas e os **destaques** de cada módulo. Depois vêm gráficos: gasto de cada dia contra a média
 de 8 semanas, 12 meses contra a média de 6, roscas de entradas e gastos, categorias que mais
-subiram e caíram, grade dos hábitos na semana, calorias por dia contra a meta, treinos por
-semana, quando a próxima meta de patrimônio deve chegar e as cobranças do próximo mês.
+subiram e caíram, treinos por semana, quando a próxima meta de patrimônio deve chegar e as cobranças do próximo mês.
 
 O andamento está em [`CLAUDE.md`](CLAUDE.md#status).
 

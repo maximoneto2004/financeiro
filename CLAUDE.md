@@ -6,7 +6,10 @@ Contexto para qualquer sessão do Claude que trabalhe neste repositório. Leia i
 
 **Hub pessoal local e modular** do Máximo (desenvolvedor em Fortaleza, fuso America/Fortaleza,
 GMT-3). Começou como sistema de finanças para substituir o app PR Finance e virou a central da vida
-dele: finanças, agenda, treino, alimentação etc., cada área um **módulo**. Roda só no computador,
+dele, cada área um **módulo**. Desde 2026-12-09 o hub é enxuto por escolha dele: só **Finanças**
+(com metas financeiras), **Agenda**, **Tarefas** e **Treino**. Hábitos, alimentação, metas de
+vida, documentos e diário foram removidos do código (as tabelas antigas ficam no banco, sem uso).
+Não traga esses módulos de volta sem ele pedir. Roda só no computador,
 com **custo zero**: nada pago, nenhuma hospedagem; IA paga só se o próprio usuário puser a chave
 dele no `.env` (opcional). O código é **público** no GitHub.
 
@@ -174,15 +177,11 @@ Módulos seguintes do hub (depois das fases de finanças, nesta ordem):
 9. **Treino** (`training`) — exercícios, treinos/sessões, séries com carga, reps e RPE; evolução
    por exercício (gráfico de carga e volume), **recordes pessoais** e gamificação (sequências,
    medalhas, metas de carga).
-10. **Alimentação por áudio** (`nutrition`) — grava o resumo do dia por áudio no navegador;
-    transcrição local com Whisper (faster-whisper), interpretação dos alimentos e porções por LLM
-    **local (Ollama) por padrão**, com chave Claude/OpenAI opcional no `.env`; nutrientes pela
-    **tabela TACO** (versionada no repo); todos os valores editáveis antes de salvar; totais
-    diários e metas de macros.
+10. ~~Alimentação por áudio~~ (removido em 2026-12-09).
 11. **Agenda** (`agenda`) — Google Calendar via OAuth do próprio usuário (credenciais no `.env`),
     visão do dia/semana no hub e no relatório.
-12. **Tarefas e hábitos** (`habits`), **Metas de vida** (`goals`), **Documentos e vencimentos**
-    (`documents`: CNH, passaporte, garantias, com alertas) e **Diário rápido** (`journal`).
+12. **Tarefas** (`tasks`). Hábitos, metas de vida, documentos e diário foram feitos e depois
+    removidos (2026-12-09).
 13. **Painel "Hoje"** — página inicial do hub cruzando módulos; relatório semanal no WhatsApp
     juntando tudo.
 14. **Depois**: serviço multiusuário (login, dados por usuário) se fizer sentido.
@@ -344,19 +343,6 @@ tempo viram uma cobrança (troca de plano). Relatório mensal recortado pelo mê
   semeado uma vez; treinos demo (`demo=true`) somem no primeiro treino real.
 - Relatórios: diário (treino do dia), semanal e mensal (treinos, volume, recordes, sequência).
 
-**Alimentação ✅** (`app/modules/nutrition`, migração 0012, telas em `src/modules/nutrition`).
-- `data/taco.json`: 597 alimentos da TACO (por 100 g) + medidas caseiras do IBGE (POF) para 204,
-  extraídos do pacote npm `taco-br-mcp` (MIT; fontes e créditos em `data/README.md`).
-  `taco.py`: busca em português (sinônimos e frases comuns, ex.: "arroz branco" → "tipo 1") e
-  gramas por medida caseira ("3 colheres de sopa").
-- `transcribe.py`: Whisper local (`faster-whisper`, extra `audio`, modelo `WHISPER_MODEL`) ou
-  OpenAI se houver chave; o áudio vai para um arquivo temporário e é apagado em seguida.
-- `interpret.py`: `app.ai.complete_json` extrai alimento, quantidade, unidade, gramas estimadas e
-  refeição; o backend casa com a TACO (medida caseira > estimativa da IA > 100 g).
-- Registros guardam nutrientes calculados (kcal e decigramas); metas em
-  `app_meta.nutrition_goals`; alimentos próprios em `nutrition_custom_foods`.
-- Relatórios: diário (macros x metas e o que comeu), semanal/mensal (médias e dias na meta).
-
 **Agenda ✅** (`app/modules/agenda`, migração 0013, tela em `src/modules/agenda`).
 - `google.py`: OAuth de app instalado (cliente "App para computador", redirect loopback
   `API_BASE_URL/api/agenda/oauth/callback`, PKCE S256, `state` em `app_meta`), escopo
@@ -371,25 +357,6 @@ tempo viram uma cobrança (troca de plano). Relatório mensal recortado pelo mê
   recorrências com `recurring-ical-events`, horário "flutuante" vira fuso local; agenda guardada
   por hash do link (`ics:<sha256>`), link nunca em log, erro ou banco. Se houver link, ele vence
   o OAuth (`sync.source`).
-
-**Hábitos e tarefas ✅** (`app/modules/habits`, migração 0014): `habits_habits` (alvo por dia,
-dias da semana em bitmask seg=bit 0, unidade), `habits_checkins` (contagem por dia, única por
-hábito e dia), `habits_tasks` (prazo, prioridade, `done_at`). `stats.py`: dia não programado não
-quebra sequência e hoje só conta depois de feito; aproveitamento de 30 dias sem contar hoje.
-Marcar um dia anterior à criação estende o histórico. Demo fictícia some no primeiro hábito real.
-
-**Metas de vida ✅** (`app/modules/goals`, migração 0015, tabelas `goals_*`, chaves de cache
-`life-goals` no front para não colidir com as metas de Finanças): tipos etapas / número (sobe ou
-desce) / única; `progress.py` compara com o esperado pela data (±10 pp = no ritmo). Última etapa
-ou valor alvo conclui sozinho; desfazer reabre. Valores antigos não substituem o mais recente.
-
-**Documentos ✅** (`app/modules/documents`, migração 0016): validade, `remind_days`, anexo em
-`DOCUMENTS_DIR` (padrão `data/documents`, nome `<id>-<arquivo>`, base64 como no importador,
-15 MB). Diário lembra só em dias marcados (`status.nudge_today`); semanal 30 dias, mensal 90.
-
-**Diário ✅** (`app/modules/journal`, migração 0017): uma entrada por dia (humor e energia 1–5,
-texto, tags), pergunta do dia, "neste dia" (1 e 6 meses, 1 e 2 anos), estatísticas e busca.
-Relatórios só com números, nunca o texto.
 
 **Página Hoje ✅**: módulo `hub` vem primeiro no menu e `#/hoje` é a página inicial; cada módulo
 de frontend exporta `today` (cartões em `<módulo>/TodayCard.tsx`) e cada cartão busca os próprios
@@ -408,16 +375,23 @@ assinaturas; `tidy_company`), tendência de 6 meses e observações. Frontend: `
 `Collapsible` (estado em localStorage via `lib/storage.ts`), `ExpandableRow`,
 `components/charts.tsx` (`Donut` com legenda-tabela e container query, `FlowChart` sankey,
 `SpendingCalendar`), `lib/chartTheme.ts` (paleta validada, rampa azul, `foldSlices`,
-`paddedDomain`). Mesmo padrão em Treino (séries por grupo muscular), Assinaturas, Metas,
-Alimentação (macros e refeições) e Diário.
+`paddedDomain`). Mesmo padrão em Treino (séries por grupo muscular), Assinaturas e Metas.
 
 **Relatórios elaborados ✅**: página 128 × 228 mm (celular); blocos novos `Columns`, `Donut`,
 `Grid`, `Score`; `Metric.score` (0–100) por módulo e `Note.alert`. `service._overview` monta Nota
 (média das áreas vs período anterior, `previous_period`), Atenção (até 3 alertas, ruins primeiro)
 e Destaques. Finanças: semanal com colunas diárias vs média de 8 semanas, "pode gastar por dia",
 categorias que subiram; mensal com 12 meses vs média de 6, roscas, maiores altas/quedas, ritmo
-até a próxima meta de patrimônio e cobranças do próximo mês. Hábitos com grade da semana,
-Alimentação com calorias por dia, Treino com treinos por semana (módulo some se nunca usado).
+até a próxima meta de patrimônio e cobranças do próximo mês. Treino com treinos por semana
+(módulo some se nunca usado).
+
+**Hub enxuto ✅** (2026-12-09, migração 0018): a pedido do Máximo ficaram só `finance`, `agenda`,
+`tasks` e `training`. Os módulos `habits`, `nutrition`, `goals`, `documents` e `journal` saíram do
+código (e o extra `audio`, `DOCUMENTS_DIR`, `TRANSCRIBE_*`, `WHISPER_MODEL`); as tabelas deles
+continuam no banco, intactas e sem uso. A lista de tarefas virou o módulo `tasks`
+(`/api/tasks`, tabela `tasks_items`, renomeada de `habits_tasks`; rota `#/tarefas`).
+`MODULES` antigo com `habits` liga `tasks`. Metas = só financeiras (Finanças › Metas: patrimônio
+20k/30k/40k, quanto guardar no mês, reservas), com o cartão "Metas de dinheiro" no Hoje.
 
 **Próximo passo:** testar tudo no PC; depois, ideias do item 14 (multiusuário) ou o que o
 Máximo pedir.
@@ -441,10 +415,3 @@ Coisas que só ele pode fazer; o sistema segue funcionando sem elas.
 - **Inter PJ pela API** (se não voltar no Meu Pluggy): criar a integração no app Inter Empresas
   com "Consultar extrato", baixar o certificado e preencher `INTER_*`.
 - **Orçamentos e metas**: definir os limites reais (iFood, gasto do mês, quanto guardar).
-- **Ligar os módulos novos**: se o `.env` tiver a linha `MODULES=`, trocar por
-  `MODULES=finance,training,nutrition,agenda,habits,goals,documents,journal` (sem a linha, todos
-  já vêm ligados).
-- **Cadastrar o que é dele**: hábitos, tarefas, metas de vida e documentos (CNH, passaporte,
-  garantias). Os exemplos fictícios somem sozinhos no primeiro cadastro real de cada módulo.
-- **Áudio da alimentação**: instalar o Whisper local (`pip install -e "backend[audio]"` no venv)
-  e o Ollama, ou pôr uma chave de IA.

@@ -78,7 +78,7 @@ def test_health_lists_modules(client: TestClient) -> None:
     body = client.get("/api/health").json()
     assert body["status"] == "ok"
     assert [m["key"] for m in body["modules"]] == [m.key for m in all_modules()]
-    assert {"finance", "habits"} <= {m["key"] for m in body["modules"]}
+    assert {"finance", "tasks"} <= {m["key"] for m in body["modules"]}
 
 
 def test_finance_info(client: TestClient) -> None:

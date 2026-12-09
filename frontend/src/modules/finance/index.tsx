@@ -1,5 +1,5 @@
 import type { FrontendModule } from "../types";
-import { FinanceToday } from "./TodayCard";
+import { FinanceGoalsToday, FinanceToday } from "./TodayCard";
 import { BudgetsPage } from "./BudgetsPage";
 import { DashboardPage } from "./DashboardPage";
 import { GoalsPage } from "./GoalsPage";
@@ -49,5 +49,11 @@ export const financeModule: FrontendModule = {
   ],
   today: [
     { key: "finance", title: "Dinheiro do mês", route: "financas", render: () => <FinanceToday /> },
+    {
+      key: "finance-goals",
+      title: "Metas de dinheiro",
+      route: "financas/metas",
+      render: () => <FinanceGoalsToday />,
+    },
   ],
 };

@@ -18,9 +18,8 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Meu Hub"
-    # Enabled modules, comma-separated (available: finance, training, nutrition, agenda,
-    # habits, goals, documents, journal)
-    modules: str = "finance,training,nutrition,agenda,habits,goals,documents,journal"
+    # Enabled modules, comma-separated (available: finance, agenda, tasks, training)
+    modules: str = "finance,agenda,tasks,training"
 
     database_url: str = f"sqlite:///{DEFAULT_DB_PATH.as_posix()}"
     api_host: str = "127.0.0.1"
@@ -49,7 +48,6 @@ class Settings(BaseSettings):
 
     # Reports (phase 7): which ones run on their own, and when (local time).
     reports_dir: str = (REPO_ROOT / "data" / "reports").as_posix()
-    documents_dir: str = (REPO_ROOT / "data" / "documents").as_posix()
     reports_auto: str = "daily,weekly,monthly"
     report_daily_hour: int = 21
     report_weekly_day: str = "sun"  # mon..sun, the week ends on this day
@@ -59,9 +57,12 @@ class Settings(BaseSettings):
 
     @property
     def module_keys(self) -> set[str]:
-        return {key.strip().lower() for key in self.modules.split(",") if key.strip()}
+        keys = {key.strip().lower() for key in self.modules.split(",") if key.strip()}
+        if "habits" in keys:  # older .env files: the to-do list lived in the habits module
+            keys.add("tasks")
+        return keys
 
-    # AI (phase 8 and nutrition): local Ollama by default; a Claude or OpenAI key is optional.
+    # AI (phase 8): local Ollama by default; a Claude or OpenAI key is optional.
     ai_provider: str = "auto"  # auto | ollama | anthropic | openai | off
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:7b"
@@ -90,12 +91,6 @@ class Settings(BaseSettings):
     @property
     def google_configured(self) -> bool:
         return bool(self.google_client_id and self.google_client_secret.get_secret_value())
-
-    # Speech to text for the nutrition module: local faster-whisper (pip extra "audio"), or the
-    # OpenAI transcription API when OPENAI_API_KEY is set and TRANSCRIBE_PROVIDER allows it.
-    transcribe_provider: str = "auto"  # auto | local | openai | off
-    whisper_model: str = "small"
-    openai_transcribe_model: str = "gpt-4o-mini-transcribe"
 
     # Banco Inter PJ API (optional, phase 8): mTLS certificate from the Inter PJ app.
     inter_client_id: str = ""
