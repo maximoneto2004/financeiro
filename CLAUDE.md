@@ -28,7 +28,8 @@ Contas do Máximo no módulo Finanças: Banco Inter PF, Banco Inter PJ (MEI) e P
 - Todas as tabelas ficam no mesmo SQLite e nas mesmas migrações Alembic; prefixe as tabelas de
   módulos novos com o nome do módulo (ex.: `training_sets`).
 - Frontend: `frontend/src/modules/<chave>/` com páginas e `index.tsx` (rotas do menu);
-  registro em `src/modules/registry.ts`. O menu mostra só os módulos que a API diz estarem ligados.
+  registro em `src/modules/registry.ts`. O menu mostra só os módulos que a API diz estarem ligados,
+  agrupados em seções (`modules/nav.ts`; cada página pode escolher a seção com `section`).
 - Módulos podem ler dados uns dos outros só via serviços Python explícitos (ex.: relatório semanal
   cruzando finanças + treino), nunca acoplando tabelas.
 
@@ -392,6 +393,17 @@ continuam no banco, intactas e sem uso. A lista de tarefas virou o módulo `task
 (`/api/tasks`, tabela `tasks_items`, renomeada de `habits_tasks`; rota `#/tarefas`).
 `MODULES` antigo com `habits` liga `tasks`. Metas = só financeiras (Finanças › Metas: patrimônio
 20k/30k/40k, quanto guardar no mês, reservas), com o cartão "Metas de dinheiro" no Hoje.
+
+**Menu e Hoje reorganizados ✅** (2026-12-14, pedido do Máximo): o menu é por **seções**, não por
+módulo (`modules/nav.ts`, `ModulePage.section`): Hoje, Finanças, Agenda (Calendário, Próximos
+dias e Tarefas do módulo `tasks`), Treino e Ajustes no rodapé (Relatórios, Sincronização,
+Importar, Regras). Seções abrem e fecham (`hub:nav:closed` no localStorage; a seção da página
+aberta nunca fecha). Filtros de cabeçalho no `Layout`: `ownerFilter` e `monthFilter` (mês
+guardado no `App`, `PageContext.month`); o Painel de Finanças não tem mais barra própria, só
+abas e gráficos. Hoje (`hub/TodayPage.tsx`) compõe três cartões fixos: gastos do dia
+(`GET /api/finance/day`, rosca por categoria de cima), afazeres do dia (`agenda/DayPlan.tsx`:
+eventos + tarefas do dia e atrasadas, criar tarefa) e treino do dia. `agenda/CalendarPage.tsx`:
+mês em grade seg→dom (`calendar.ts`), eventos e tarefas por dia, painel do dia escolhido.
 
 **Próximo passo:** testar tudo no PC; depois, ideias do item 14 (multiusuário) ou o que o
 Máximo pedir.

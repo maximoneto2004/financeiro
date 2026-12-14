@@ -7,7 +7,17 @@ export const hubModule: FrontendModule = {
   label: "Hub",
   core: true,
   pages: [
-    { route: "hoje", label: "Hoje", render: ({ modules }) => <TodayPage modules={modules} /> },
-    { route: "relatorios", label: "Relatórios", render: () => <ReportsPage /> },
+    {
+      route: "hoje",
+      label: "Hoje",
+      section: "hoje",
+      render: ({ modules }) => <TodayPage modules={modules} />,
+    },
+    {
+      route: "relatorios",
+      label: "Relatórios",
+      section: "settings",
+      render: () => <ReportsPage />,
+    },
   ],
 };

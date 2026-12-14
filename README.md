@@ -64,11 +64,16 @@ com o Google" em Agenda. Os dois passo a passos também aparecem na tela.
 Tarefas com prazo e prioridade, separadas em atrasadas, com prazo e sem prazo. O relatório diário
 mostra as que vencem; o semanal e o mensal, quantas foram concluídas e o que vem pela frente.
 
-## Página Hoje
+## Página Hoje e menu
 
-A página inicial junta um cartão por módulo ligado: dinheiro do mês e previsão, metas de dinheiro
-(patrimônio rumo à próxima meta, quanto guardou no mês, reservas), agenda do dia, tarefas que
-vencem e treinos da semana.
+A página inicial mostra três coisas: uma pizza dos **gastos do dia** por categoria (com os maiores
+lançamentos), os **afazeres do dia** (compromissos da agenda e tarefas, inclusive as atrasadas, com
+um campo para criar tarefa) e o **treino do dia**.
+
+O menu lateral é dividido em seções que abrem e fecham: Hoje, Finanças, Agenda (Calendário,
+Próximos dias e Tarefas), Treino e, no rodapé, Ajustes (Relatórios, Sincronização, Importar e
+Regras). O Calendário mostra o mês com compromissos e tarefas; clicando num dia aparece o que há
+para fazer nele.
 
 ## Relatórios
 

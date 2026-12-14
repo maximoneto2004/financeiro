@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
 
@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from app import clock
 from app.api.deps import OwnerFilter, SessionDep
-from app.modules.finance.analysis import Analysis, analyze
+from app.modules.finance.analysis import Analysis, analyze, display_name
 from app.modules.finance.fx import usd_brl
 from app.modules.finance.insights import (
     CategoryTotal,
@@ -27,6 +27,7 @@ from app.modules.finance.insights import (
     forecast,
     month_bounds,
     shift_month,
+    top_level_map,
     totals,
 )
 from app.modules.finance.models import OwnerType, RecurringIncome, Transaction
@@ -221,3 +222,59 @@ def delete_income(income_id: int, session: SessionDep) -> None:
         raise HTTPException(404, "Renda recorrente não encontrada")
     session.delete(income)
     session.commit()
+
+
+class DaySpend(BaseModel):
+    description: str
+    amount_cents: int  # positive
+    category: str
+
+
+class DaySummary(BaseModel):
+    date: date
+    expense_cents: int
+    income_cents: int
+    count: int
+    categories: list[CategoryTotal]
+    items: list[DaySpend]
+
+
+@router.get("/day", response_model=DaySummary)
+def day_summary(
+    session: SessionDep, owner: OwnerFilter = OwnerFilter.ALL, day: date | None = None
+) -> DaySummary:
+    """One day's spending by category (for the "Hoje" page), without internal transfers."""
+    the_day = day or clock.today()
+    end = the_day + timedelta(days=1)
+    income, expense = totals(session, owner, the_day, end)
+    categories = [
+        c
+        for c in expenses_by_category(session, owner, the_day, end, (the_day, the_day))
+        if c.amount_cents
+    ]
+    tops = top_level_map(session)
+    stmt = (
+        base_query(
+            select(Transaction.description, Transaction.amount_cents, Transaction.category_id),
+            owner,
+        )
+        .where(Transaction.date == the_day, Transaction.amount_cents < 0)
+        .order_by(Transaction.amount_cents)
+    )
+    rows = list(session.execute(stmt))
+    items = [
+        DaySpend(
+            description=display_name(desc),
+            amount_cents=-int(cents),
+            category=tops[cat].name if cat in tops else "A categorizar",
+        )
+        for desc, cents, cat in rows
+    ]
+    return DaySummary(
+        date=the_day,
+        expense_cents=expense,
+        income_cents=income,
+        count=len(rows),
+        categories=categories,
+        items=items[:8],
+    )

@@ -1,12 +1,16 @@
 import type { FrontendModule } from "../types";
 import { AgendaPage } from "./AgendaPage";
-import { AgendaToday } from "./TodayCard";
+import { CalendarPage } from "./CalendarPage";
 
 export const agendaModule: FrontendModule = {
   key: "agenda",
   label: "Agenda",
-  pages: [{ route: "agenda", label: "Próximos dias", render: () => <AgendaPage /> }],
-  today: [
-    { key: "agenda", title: "Agenda de hoje", route: "agenda", render: () => <AgendaToday /> },
+  pages: [
+    {
+      route: "agenda/calendario",
+      label: "Calendário",
+      render: ({ modules }) => <CalendarPage withTasks={modules.some((m) => m.key === "tasks")} />,
+    },
+    { route: "agenda", label: "Próximos dias", render: () => <AgendaPage /> },
   ],
 };

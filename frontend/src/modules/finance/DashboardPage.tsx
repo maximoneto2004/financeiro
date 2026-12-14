@@ -46,7 +46,6 @@ import {
   formatCompactBRL,
   formatDate,
   formatMoney,
-  formatMonth,
   formatShortMonth,
   percentChange,
 } from "../../lib/format";
@@ -57,17 +56,6 @@ const SERIES_1 = PALETTE[0];
 const SERIES_2 = PALETTE[1];
 
 const legendText = (value: string) => <span style={{ color: "#334155" }}>{value}</span>;
-
-function currentMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-}
-
-function addMonths(month: string, delta: number): string {
-  const [y, m] = month.split("-").map(Number);
-  const d = new Date(y, m - 1 + delta, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
 
 function Change({
   current,
@@ -99,8 +87,8 @@ const TABS: TabItem<TabKey>[] = [
   { key: "previsao", label: "Previsão" },
 ];
 
-export function DashboardPage({ owner }: { owner: Owner }) {
-  const [month, setMonth] = useState(currentMonth);
+/** Charts only: the month and the PF / PJ / Tudo filter live in the page header. */
+export function DashboardPage({ owner, month }: { owner: Owner; month: string }) {
   const [tab, setTab] = usePersistentState<TabKey>("finance:dashboard-tab", "resumo");
   const [editingIncome, setEditingIncome] = useState(false);
   const dashboard = useQuery({
@@ -116,31 +104,6 @@ export function DashboardPage({ owner }: { owner: Owner }) {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            onClick={() => setMonth(addMonths(month, -1))}
-            aria-label="Mês anterior"
-          >
-            ‹
-          </Button>
-          <span className="min-w-40 text-center font-medium">{formatMonth(month)}</span>
-          <Button
-            variant="ghost"
-            onClick={() => setMonth(addMonths(month, 1))}
-            disabled={month >= currentMonth()}
-            aria-label="Próximo mês"
-          >
-            ›
-          </Button>
-        </div>
-        <p className="text-xs text-slate-500">
-          Todas as contas juntas, sem o dinheiro que você move entre contas suas nem pagamento de
-          fatura.
-        </p>
-      </div>
-
       <Tabs tabs={TABS} value={tab} onChange={setTab} />
 
       {!data || !a ? (

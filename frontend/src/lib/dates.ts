@@ -17,3 +17,15 @@ export function lastDays(days: number, today = new Date()): { from: string; to: 
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - days + 1);
   return { from: toISODate(start), to: toISODate(today) };
 }
+
+/** "YYYY-MM" of today. */
+export function currentMonth(today = new Date()): string {
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** "YYYY-MM" moved by `delta` months. */
+export function addMonths(month: string, delta: number): string {
+  const [y, m] = month.split("-").map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}

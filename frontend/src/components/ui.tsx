@@ -155,7 +155,7 @@ export function Tabs<K extends string>({
   );
 }
 
-function Chevron({ open }: { open: boolean }) {
+export function Chevron({ open }: { open: boolean }) {
   return (
     <svg
       viewBox="0 0 20 20"

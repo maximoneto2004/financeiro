@@ -211,3 +211,17 @@ def test_dashboard_endpoint(
     pf = client.get("/api/finance/dashboard", params={"owner": "PF"}).json()
     assert pf["current"]["income_cents"] == 0
     assert pf["incomes"] == []
+
+
+def test_day_summary_groups_by_category(
+    client: TestClient, session: Session, accounts: dict[str, Account]
+) -> None:
+    add(session, accounts["pf"], date(2026, 12, 3), -6_000, "IFOOD *Pizza", "Alimentação/Delivery")
+    add(session, accounts["pf"], date(2026, 12, 3), -2_000, "Mercado", "Alimentação/Mercado")
+    add(session, accounts["pf"], date(2026, 12, 4), -9_000, "Outro dia", "Alimentação/Mercado")
+    session.commit()
+    body = client.get("/api/finance/day", params={"day": "2026-12-03"}).json()
+    assert body["expense_cents"] == 8_000
+    assert body["count"] == 2
+    assert [c["name"] for c in body["categories"]] == ["Alimentação"]
+    assert body["items"][0]["amount_cents"] == 6_000

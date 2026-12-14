@@ -115,6 +115,15 @@ export interface CategoryTotal {
   previous_cents: number;
 }
 
+export interface DaySummary {
+  date: string;
+  expense_cents: number;
+  income_cents: number;
+  count: number;
+  categories: CategoryTotal[];
+  items: { description: string; amount_cents: number; category: string }[];
+}
+
 export interface ExpectedIncome {
   id: number;
   name: string;
@@ -497,6 +506,7 @@ export const api = {
   monthSummary: (owner: Owner) => get<MonthSummary>("/api/finance/summary/month", { owner }),
   dashboard: (owner: Owner, month?: string) =>
     get<Dashboard>("/api/finance/dashboard", { owner, month }),
+  day: (owner: Owner, day?: string) => get<DaySummary>("/api/finance/day", { owner, day }),
   analysis: (owner: Owner, month?: string) =>
     get<Analysis>("/api/finance/analysis", { owner, month }),
   recurringIncomes: () => get<RecurringIncome[]>("/api/finance/recurring-incomes"),

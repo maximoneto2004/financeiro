@@ -3,25 +3,26 @@ import type { Owner } from "./finance/api";
 
 export interface PageContext {
   owner: Owner;
+  /** "YYYY-MM" picked in the page header (pages with `monthFilter`). */
+  month: string;
   /** The modules turned on (MODULES in .env), in menu order. */
   modules: FrontendModule[];
 }
 
-/** A card the module shows on the "Hoje" page. */
-export interface TodayCard {
-  key: string;
-  title: string;
-  /** Page the card's title links to. */
-  route: string;
-  render: () => ReactNode;
-}
+/** Where a page sits in the side menu. Sections are not modules: Tasks live under Agenda,
+ * and settings-like pages of every module go to "Ajustes". */
+export type SectionKey = "hoje" | "finance" | "agenda" | "training" | "settings";
 
 export interface ModulePage {
   /** Hash route, e.g. "financas/sincronizacao". */
   route: string;
   label: string;
-  /** Show the PF / PJ / Tudo filter on this page. */
+  /** Menu section; defaults to the module's key. */
+  section?: SectionKey;
+  /** Show the PF / PJ / Tudo filter in the page header. */
   ownerFilter?: boolean;
+  /** Show the month picker in the page header. */
+  monthFilter?: boolean;
   render: (ctx: PageContext) => ReactNode;
 }
 
@@ -31,5 +32,4 @@ export interface FrontendModule {
   /** Hub-level pages, always on (not listed in MODULES). */
   core?: boolean;
   pages: ModulePage[];
-  today?: TodayCard[];
 }
