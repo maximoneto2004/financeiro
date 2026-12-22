@@ -31,13 +31,20 @@ export function AddReceiptForm({
 }: {
   payers: string[];
   busy: boolean;
-  onAdd: (body: { date: string; payer: string; amount_cents: number; currency: string }) => void;
+  onAdd: (body: {
+    date: string;
+    payer: string;
+    amount_cents: number;
+    currency: string;
+    note: string | null;
+  }) => void;
 }) {
   const [form, setForm] = useState({
     date: toISODate(new Date()),
     payer: payers[0] ?? "",
     amount: "",
     currency: "BRL",
+    note: "",
   });
   const cents = parseMoney(form.amount);
   const valid = form.date && form.payer.trim() && cents !== null && cents > 0;
@@ -53,6 +60,7 @@ export function AddReceiptForm({
               payer: form.payer.trim(),
               amount_cents: cents,
               currency: form.currency,
+              note: form.note.trim() || null,
             });
         }}
       >
@@ -96,6 +104,15 @@ export function AddReceiptForm({
               <option key={c}>{c}</option>
             ))}
           </select>
+        </Field>
+        <Field label="Conta ou observação (opcional)" className="min-w-52">
+          <input
+            className={input}
+            maxLength={100}
+            placeholder="Ex.: Inter PJ"
+            value={form.note}
+            onChange={(e) => setForm({ ...form, note: e.target.value })}
+          />
         </Field>
         <Button type="submit" disabled={!valid || busy}>
           Adicionar

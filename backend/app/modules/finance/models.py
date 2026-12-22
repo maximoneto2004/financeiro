@@ -345,6 +345,7 @@ class InvoiceManualReceipt(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     date: Mapped[date] = mapped_column(Date)
     payer: Mapped[str] = mapped_column(String(150))
+    note: Mapped[str | None] = mapped_column(String(100))  # e.g. the account it was paid into
     currency: Mapped[str] = mapped_column(String(3))
     original_amount_cents: Mapped[int | None] = mapped_column(BigInteger)  # None when BRL
     amount_cents: Mapped[int] = mapped_column(BigInteger)  # BRL

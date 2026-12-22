@@ -185,7 +185,12 @@ def test_receipt_added_by_hand(
     wise, _ = accounts
     _tx(session, wise, "old", date(2026, 12, 3), 1000)
     assert client.get(URL).json()["weeks"] == []
-    body = {"date": "2026-12-04", "payer": "Example Client", "amount_cents": 20000}
+    body = {
+        "date": "2026-12-04",
+        "payer": "Example Client",
+        "amount_cents": 20000,
+        "note": " Banco X ",
+    }
     data = client.post(f"{URL}/receipts", json=body).json()
     # It brings its whole week, Wise receipts included, without moving the starting date.
     assert data["tracking_start"] == "2026-12-21"
@@ -194,6 +199,7 @@ def test_receipt_added_by_hand(
         (False, 5000),
         (True, 20000),
     ]
+    assert [r["note"] for r in week["receipts"]] == [None, "Banco X"]
     assert len(data["payers"]) == 1  # "Example Client LLC" and "Example Client" are the same
     assert len(_tasks(client)) == 1
     # It is not income.
@@ -229,7 +235,6 @@ def test_payer_details_are_kept_and_checked(
         "country": "Estados Unidos",
         "street": "Example St",
         "number": "100",
-        "district": "Centro",
         "city": "Springfield",
         "state": "XX",
         "postal_code": "00000",
@@ -241,6 +246,9 @@ def test_payer_details_are_kept_and_checked(
         f"{URL}/payers/{payer['key']}", json={**full, "no_tax_id": True, "email": " "}
     ).json()["payers"]
     assert payer["missing"] == [] and payer["email"] is None and payer["city"] == "Springfield"
+    in_brazil = {**full, "no_tax_id": True, "country": "Brasil"}
+    (payer,) = client.put(f"{URL}/payers/{payer['key']}", json=in_brazil).json()["payers"]
+    assert payer["missing"] == ["bairro"]
 
 
 def test_payer_names() -> None:

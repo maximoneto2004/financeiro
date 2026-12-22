@@ -498,6 +498,8 @@ export interface InvoiceReceipt {
   currency: string;
   original_amount_cents: number | null;
   manual: boolean;
+  /** Only on receipts added by hand, e.g. the account the money went to. */
+  note: string | null;
   /** Needs no invoice. */
   skipped: boolean;
   sent: boolean;
@@ -650,6 +652,7 @@ export const api = {
     payer: string;
     amount_cents: number;
     currency: string;
+    note: string | null;
   }) => request<Invoices>("POST", "/api/finance/invoices/receipts", { body }),
   deleteInvoiceReceipt: (id: string) =>
     request<Invoices>("DELETE", `/api/finance/invoices/receipts/${id}`),

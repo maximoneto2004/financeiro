@@ -33,6 +33,7 @@ class ReceiptOut(BaseModel):
     currency: str
     original_amount_cents: int | None
     manual: bool
+    note: str | None  # only on receipts added by hand
     skipped: bool
     sent: bool
 
@@ -90,6 +91,7 @@ class ManualReceiptIn(BaseModel):
     payer: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
     amount_cents: int = Field(gt=0)  # in `currency`
     currency: Literal["BRL", "USD", "EUR", "GBP"] = "BRL"
+    note: Text100 | None = None
 
 
 class StartIn(BaseModel):
@@ -134,6 +136,7 @@ def _overview(session: SessionDep) -> InvoicesOut:
                         currency=r.currency,
                         original_amount_cents=r.original_amount_cents,
                         manual=r.manual,
+                        note=r.note,
                         skipped=r.skipped,
                         sent=r.sent_at is not None,
                     )
@@ -173,7 +176,7 @@ def update_week(start: date, body: WeekIn, session: SessionDep) -> InvoicesOut:
 def add_receipt(body: ManualReceiptIn, session: SessionDep) -> InvoicesOut:
     try:
         invoices.add_manual_receipt(
-            session, body.date, body.payer, body.amount_cents, body.currency
+            session, body.date, body.payer, body.amount_cents, body.currency, body.note or None
         )
     except FxUnavailableError as exc:
         raise HTTPException(502, f"Não deu para converter: {exc}") from exc

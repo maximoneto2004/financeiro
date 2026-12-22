@@ -10,9 +10,20 @@ export function originalAmount(r: InvoiceReceipt): string | null {
   return r.original_amount_cents === null ? null : formatMoney(r.original_amount_cents, r.currency);
 }
 
+const inBrazil = (country: string | null) =>
+  ["brasil", "brazil", "br"].includes((country ?? "").trim().toLowerCase());
+
+/** "Rua Exemplo, 100, Centro" in Brazil; "100 Example St, Suite 5" abroad. */
+function address(p: InvoicePayer): string {
+  const join = (parts: (string | null)[], sep: string) => parts.filter(Boolean).join(sep);
+  const street = inBrazil(p.country)
+    ? join([p.street, p.number], ", ")
+    : join([p.number, p.street], " ");
+  return join([street, p.district, p.city, p.state], ", ");
+}
+
 /** The client's details as lines, leaving out what is still blank. */
 function payerLines(payer: InvoicePayer): string[] {
-  const join = (parts: (string | null)[], sep = ", ") => parts.filter(Boolean).join(sep);
   const fields: [string, string | null][] = [
     ["Razão social", payer.legal_name],
     ["País", payer.country],
@@ -20,10 +31,7 @@ function payerLines(payer: InvoicePayer): string[] {
       "Identificação fiscal (NIF/EIN)",
       payer.tax_id ?? (payer.no_tax_id ? "não informada pelo cliente" : null),
     ],
-    [
-      "Endereço",
-      join([payer.street, payer.number, payer.district, payer.city, payer.state]) || null,
-    ],
+    ["Endereço", address(payer) || null],
     ["Código postal", payer.postal_code],
     ["E-mail", payer.email],
     ["Serviço", payer.service],
@@ -45,7 +53,7 @@ export function accountantText(week: InvoiceWeek, payers: InvoicePayer[]): strin
       ...receipts.map((r) => {
         const original = originalAmount(r);
         const brl = formatBRL(r.amount_cents);
-        return `- ${formatDate(r.date)}: ${original ? `${original} (${brl})` : brl}`;
+        return `- ${formatDate(r.date)}: ${original ? `${original} (${brl})` : brl}${r.note ? `, ${r.note}` : ""}`;
       }),
       ...(details.length ? ["Dados para a nota:", ...details.map((d) => `- ${d}`)] : []),
     ].join("\n");

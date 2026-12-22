@@ -11,6 +11,7 @@ const receipt = (over: Partial<InvoiceReceipt>): InvoiceReceipt => ({
   currency: "USD",
   original_amount_cents: 100_000,
   manual: false,
+  note: null,
   skipped: false,
   sent: false,
   ...over,
@@ -21,7 +22,13 @@ const week: InvoiceWeek = {
   end: "2026-12-27",
   receipts: [
     receipt({}),
-    receipt({ currency: "BRL", original_amount_cents: null, amount_cents: 5_000, manual: true }),
+    receipt({
+      currency: "BRL",
+      original_amount_cents: null,
+      amount_cents: 5_000,
+      manual: true,
+      note: "Banco X",
+    }),
     receipt({ skipped: true, payer: "Own deposit", payer_key: "own deposit" }),
   ],
   total_cents: 545_000,
@@ -38,14 +45,14 @@ const payer: InvoicePayer = {
   no_tax_id: true,
   street: "Example St",
   number: "100",
-  district: null,
+  district: "Suite 5",
   city: "Springfield",
   state: "XX",
   postal_code: "00000",
   country: "Estados Unidos",
   email: null,
   service: "Desenvolvimento de software",
-  missing: ["bairro"],
+  missing: [],
 };
 
 const lines = (text: string) => text.replace(/\u00a0/g, " ").split("\n");
@@ -62,18 +69,23 @@ describe("invoices", () => {
       "Cliente: Example Client LLC",
       "Recebimentos:",
       "- 21/12/2026: US$ 1.000,00 (R$ 5.400,00)",
-      "- 21/12/2026: R$ 50,00",
+      "- 21/12/2026: R$ 50,00, Banco X",
       "Dados para a nota:",
       "- Razão social: Example Client LLC",
       "- País: Estados Unidos",
       "- Identificação fiscal (NIF/EIN): não informada pelo cliente",
-      "- Endereço: Example St, 100, Springfield, XX",
+      "- Endereço: 100 Example St, Suite 5, Springfield, XX",
       "- Código postal: 00000",
       "- Serviço: Desenvolvimento de software",
       "",
       "Total da semana: R$ 5.450,00",
       "Valores em moeda estrangeira convertidos pela PTAX de venda do dia.",
     ]);
+  });
+
+  it("puts the number after the street in Brazil", () => {
+    const text = accountantText(week, [{ ...payer, country: "Brasil", district: "Centro" }]);
+    expect(text).toContain("Endereço: Example St, 100, Centro, Springfield, XX");
   });
 
   it("leaves out details not filled in yet and the PTAX note when all is in reais", () => {

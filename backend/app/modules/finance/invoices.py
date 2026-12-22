@@ -77,6 +77,10 @@ class Receipt:
         return isinstance(self.state, InvoiceManualReceipt)
 
     @property
+    def note(self) -> str | None:
+        return self.state.note if isinstance(self.state, InvoiceManualReceipt) else None
+
+    @property
     def skipped(self) -> bool:
         return self.state is not None and self.state.skipped
 
@@ -234,7 +238,7 @@ def set_skipped(session: Session, receipt_id: str, skipped: bool) -> bool:
 
 
 def add_manual_receipt(
-    session: Session, day: date, payer: str, cents: int, currency: str
+    session: Session, day: date, payer: str, cents: int, currency: str, note: str | None = None
 ) -> InvoiceManualReceipt:
     """Raises FxUnavailableError when a foreign amount cannot be converted."""
     if currency == "BRL":
@@ -246,6 +250,7 @@ def add_manual_receipt(
     receipt = InvoiceManualReceipt(
         date=day,
         payer=payer,
+        note=note,
         currency=currency,
         original_amount_cents=original,
         amount_cents=brl,
@@ -256,14 +261,19 @@ def add_manual_receipt(
     return receipt
 
 
+def _in_brazil(payer: InvoicePayer | None) -> bool:
+    return payer is not None and payer_key(payer.country or "") in {"brasil", "brazil", "br"}
+
+
 def missing_fields(payer: InvoicePayer | None) -> list[str]:
-    """What the national invoice form (NFS-e, client abroad) requires and is still blank."""
+    """What the invoice needs about the client and is still blank. The district only counts in
+    Brazil: addresses abroad usually have none."""
     required = (
         ("legal_name", "razão social"),
         ("country", "país"),
         ("street", "logradouro"),
         ("number", "número"),
-        ("district", "bairro"),
+        *((("district", "bairro"),) if _in_brazil(payer) else ()),
         ("city", "cidade"),
         ("state", "estado"),
         ("postal_code", "código postal"),

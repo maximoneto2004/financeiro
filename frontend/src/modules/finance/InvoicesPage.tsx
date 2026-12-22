@@ -204,7 +204,9 @@ function ReceiptRow({
         className={`min-w-40 flex-1 ${receipt.skipped ? "text-slate-400 line-through" : "text-slate-900"}`}
       >
         {receipt.payer}
-        {receipt.manual && <span className="ml-2 text-xs text-slate-500">adicionado à mão</span>}
+        {receipt.manual && (
+          <span className="ml-2 text-xs text-slate-500">{receipt.note ?? "adicionado à mão"}</span>
+        )}
         {isNew && <span className="ml-2 text-xs font-medium text-amber-800">novo</span>}
       </span>
       <span className={`text-right tabular-nums ${receipt.skipped ? "text-slate-400" : ""}`}>

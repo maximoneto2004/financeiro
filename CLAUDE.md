@@ -418,7 +418,7 @@ Brasil). Envio em USD para banco no Brasil usa o valor real em BRL da atividade,
 com o Pix recebido; conversão entre saldos vira duas pernas internas. Job a cada
 `WISE_SYNC_HOURS` (padrão 3) e cartão em Ajustes › Sincronização.
 
-**Notas fiscais ✅** (2026-12-22, migrações 0021 e 0022): Finanças › Notas fiscais
+**Notas fiscais ✅** (2026-12-22, migrações 0021 a 0023): Finanças › Notas fiscais
 (`finance/invoices.py`, `/api/finance/invoices`) agrupa de segunda a domingo o que entrou na Wise
 (sem transferências internas, conversões nem pendentes), a partir da semana do primeiro uso
 (`app_meta.finance.invoices.start`, editável na tela). O estado fica por recebimento
