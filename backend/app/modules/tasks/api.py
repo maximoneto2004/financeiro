@@ -10,6 +10,8 @@ from sqlalchemy import delete, select
 
 from app import clock
 from app.api.deps import SessionDep
+from app.config import get_settings
+from app.modules import enabled_modules
 from app.modules.tasks.models import Task
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
@@ -28,6 +30,7 @@ class TaskOut(TaskIn):
     done_at: datetime | None
     created_at: datetime
     overdue: bool
+    link: str | None  # set when another module owns the task: page that explains it
 
 
 def _task_out(task: Task, today: date) -> TaskOut:
@@ -41,6 +44,7 @@ def _task_out(task: Task, today: date) -> TaskOut:
         done_at=task.done_at,
         created_at=task.created_at,
         overdue=task.done_at is None and task.due_date is not None and task.due_date < today,
+        link=task.link,
     )
 
 
@@ -77,6 +81,14 @@ def _get_task(session: SessionDep, task_id: int) -> Task:
     return task
 
 
+def _get_own_task(session: SessionDep, task_id: int) -> Task:
+    """A task the user may edit or delete: not one kept by another module."""
+    task = _get_task(session, task_id)
+    if task.source_key:
+        raise HTTPException(409, "Esta tarefa é automática; mude os dados na página dela")
+    return task
+
+
 @router.post("", response_model=TaskOut, status_code=201)
 def create_task(body: TaskIn, session: SessionDep) -> TaskOut:
     task = Task(**body.model_dump() | {"title": body.title.strip()})
@@ -87,7 +99,7 @@ def create_task(body: TaskIn, session: SessionDep) -> TaskOut:
 
 @router.put("/{task_id}", response_model=TaskOut)
 def update_task(task_id: int, body: TaskIn, session: SessionDep) -> TaskOut:
-    task = _get_task(session, task_id)
+    task = _get_own_task(session, task_id)
     for key, value in body.model_dump().items():
         setattr(task, key, value)
     task.title = task.title.strip()
@@ -103,13 +115,18 @@ class DoneIn(BaseModel):
 def set_done(task_id: int, body: DoneIn, session: SessionDep) -> TaskOut:
     task = _get_task(session, task_id)
     task.done_at = datetime.now(UTC) if body.done else None
+    if task.source_key:
+        owner = task.source_key.split(":")[0]
+        for module in enabled_modules(get_settings()):
+            if module.key == owner and module.on_linked_task:
+                module.on_linked_task(session, task.source_key, body.done)
     session.commit()
     return _task_out(task, clock.today())
 
 
 @router.delete("/{task_id}", status_code=204)
 def delete_task(task_id: int, session: SessionDep) -> Response:
-    session.delete(_get_task(session, task_id))
+    session.delete(_get_own_task(session, task_id))
     session.commit()
     return Response(status_code=204)
 

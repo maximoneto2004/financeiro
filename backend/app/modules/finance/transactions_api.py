@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import ColumnElement, Select, func, or_, select
 
 from app.api.deps import OwnerFilter, SessionDep
+from app.modules.finance.invoices import refresh_tasks
 from app.modules.finance.models import (
     Account,
     Category,
@@ -181,6 +182,7 @@ def update_transaction(
         tx.notes = (body.notes or "").strip() or None
     if "is_internal_transfer" in fields and body.is_internal_transfer is not None:
         set_internal(session, tx, body.is_internal_transfer)
+    refresh_tasks(session)
     session.commit()
     session.refresh(tx)
     return TransactionUpdateOut(
@@ -196,6 +198,7 @@ def bulk_category(body: BulkCategory, session: SessionDep) -> dict[str, int]:
     for tx in txs:
         tx.category_id = body.category_id
         tx.category_source = CategorySource.USER
+    refresh_tasks(session)
     session.commit()
     return {"updated": len(txs)}
 
@@ -231,6 +234,7 @@ def transfers_to_review(session: SessionDep) -> list[TransferPairOut]:
 @router.post("/transfers/detect")
 def detect_transfers(session: SessionDep) -> dict[str, int]:
     pairs = detect_internal_transfers(session)
+    refresh_tasks(session)
     session.commit()
     return {"pairs": pairs}
 
@@ -243,5 +247,6 @@ def confirm_all_transfers(session: SessionDep) -> dict[str, int]:
     for tx in txs:
         tx.internal_status = InternalStatus.CONFIRMED
         tx.is_internal_transfer = True
+    refresh_tasks(session)
     session.commit()
     return {"confirmed": len(txs)}

@@ -38,6 +38,8 @@ class Module:
     import_models: Callable[[], None] | None = None
     report_sections: Callable[[Session, ReportContext], list[Section]] | None = None
     """Sections this module adds to the daily/weekly/monthly PDF reports."""
+    on_linked_task: Callable[[Session, str, bool], None] | None = None
+    """Called when a task this module owns (tasks/linked.py) is ticked or reopened."""
 
 
 def all_modules() -> list[Module]:

@@ -323,6 +323,19 @@ class NetWorthSnapshot(Base):
     value_cents: Mapped[int] = mapped_column(BigInteger)
 
 
+class InvoiceReceipt(Base):
+    """Invoice progress of a Wise receipt. No row = nothing done yet."""
+
+    __tablename__ = "invoice_receipts"
+
+    transaction_id: Mapped[int] = mapped_column(
+        ForeignKey("transactions.id", ondelete="CASCADE"), primary_key=True
+    )
+    skipped: Mapped[bool] = mapped_column(Boolean, default=False)  # needs no invoice
+    issued_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime())  # to the accountant
+
+
 class RecurringCharge(Base):
     """User choices about a detected recurring charge (detection itself is computed on the fly)."""
 

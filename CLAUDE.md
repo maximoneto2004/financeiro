@@ -418,6 +418,16 @@ Brasil). Envio em USD para banco no Brasil usa o valor real em BRL da atividade,
 com o Pix recebido; conversão entre saldos vira duas pernas internas. Job a cada
 `WISE_SYNC_HOURS` (padrão 3) e cartão em Ajustes › Sincronização.
 
+**Notas fiscais da Wise ✅** (2026-12-22, migração 0021): Finanças › Notas fiscais
+(`finance/invoices.py`, `/api/finance/invoices`) agrupa de segunda a domingo o que entrou na Wise
+(sem transferências internas, conversões nem pendentes), a partir da semana do primeiro uso
+(`app_meta.finance.invoices.start`, editável na tela). O estado fica por recebimento
+(`invoice_receipts`: dispensado, nota emitida, enviado ao contador), então um recebimento atrasado
+reabre a semana. O hub só organiza e lembra: não emite nota nem envia nada ao contador. Cada semana
+vira uma tarefa com prazo na segunda seguinte, por `tasks/linked.py` (`tasks_items.source_key` e
+`link`); concluir a tarefa marca a semana e vice-versa (`Module.on_linked_task`). Tarefas ligadas
+não se editam nem apagam à mão. Quem muda recebimentos deve chamar `invoices.refresh_tasks`.
+
 **Próximo passo:** testar tudo no PC; depois, ideias do item 14 (multiusuário) ou o que o
 Máximo pedir.
 

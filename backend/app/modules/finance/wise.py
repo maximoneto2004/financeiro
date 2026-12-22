@@ -39,6 +39,7 @@ from app.config import Settings
 from app.core_models import AppMeta
 from app.modules.finance.categorize import Categorizer
 from app.modules.finance.fx import FxUnavailableError, RateBook, convert_cents
+from app.modules.finance.invoices import refresh_tasks
 from app.modules.finance.models import (
     Account,
     AccountType,
@@ -365,6 +366,7 @@ def run_wise_sync(session: Session, settings: Settings, client: WiseClient | Non
             if own_client:
                 active.close()
         detect_internal_transfers(session, since=clock.today() - timedelta(days=90))
+        refresh_tasks(session)
         _remember(session, {"at": started, "new": created, "accounts": accounts, "error": None})
         session.commit()
         return created

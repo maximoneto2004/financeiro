@@ -13,6 +13,8 @@ def _build() -> Module:
     from app.modules.finance.dashboard_api import router as dashboard_router
     from app.modules.finance.goals_api import router as goals_router
     from app.modules.finance.import_api import router as import_router
+    from app.modules.finance.invoices import on_linked_task
+    from app.modules.finance.invoices_api import router as invoices_router
     from app.modules.finance.report import report_sections
     from app.modules.finance.rules_api import router as rules_router
     from app.modules.finance.scheduler import register_jobs
@@ -29,6 +31,7 @@ def _build() -> Module:
             dashboard_router,
             goals_router,
             import_router,
+            invoices_router,
             transactions_router,
             rules_router,
             sync_router,
@@ -37,6 +40,7 @@ def _build() -> Module:
         seed=seed,
         import_models=_import_models,
         report_sections=report_sections,
+        on_linked_task=on_linked_task,
     )
 
 

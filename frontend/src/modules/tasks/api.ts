@@ -15,6 +15,8 @@ export interface Task extends TaskInput {
   done_at: string | null;
   created_at: string;
   overdue: boolean;
+  /** Route of the page that owns an automatic task (not edited by hand); null on the others. */
+  link: string | null;
 }
 
 export const tasksApi = {

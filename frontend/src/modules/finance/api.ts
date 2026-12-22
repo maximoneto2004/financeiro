@@ -487,6 +487,36 @@ export interface InterStatus {
   last_error: string | null;
 }
 
+export interface InvoiceReceipt {
+  transaction_id: number;
+  date: string;
+  description: string;
+  /** BRL (PTAX of the day when received in another currency). */
+  amount_cents: number;
+  currency: string;
+  original_amount_cents: number | null;
+  /** Needs no invoice. */
+  skipped: boolean;
+  sent: boolean;
+}
+
+/** Money received on Wise in a week (Monday to Sunday). */
+export interface InvoiceWeek {
+  start: string;
+  end: string;
+  receipts: InvoiceReceipt[];
+  total_cents: number;
+  issued: boolean;
+  sent_at: string | null;
+  /** Receipts that arrived after the week was sent to the accountant. */
+  late_count: number;
+}
+
+export interface Invoices {
+  tracking_start: string;
+  weeks: InvoiceWeek[];
+}
+
 export const api = {
   info: () => get<FinanceInfo>("/api/finance/info"),
   accounts: (owner: Owner = "all") => get<Account[]>("/api/finance/accounts", { owner }),
@@ -582,4 +612,11 @@ export const api = {
   interSync: () => request<InterStatus>("POST", "/api/finance/sync/inter"),
   wiseStatus: () => get<WiseStatus>("/api/finance/sync/wise"),
   wiseSync: () => request<WiseStatus>("POST", "/api/finance/sync/wise"),
+  invoices: () => get<Invoices>("/api/finance/invoices"),
+  updateInvoiceWeek: (start: string, body: { issued?: boolean; sent?: boolean }) =>
+    request<Invoices>("PUT", `/api/finance/invoices/weeks/${start}`, { body }),
+  skipInvoiceReceipt: (id: number, skipped: boolean) =>
+    request<Invoices>("PUT", `/api/finance/invoices/receipts/${id}`, { body: { skipped } }),
+  setInvoicesStart: (start: string) =>
+    request<Invoices>("PUT", "/api/finance/invoices/start", { body: { start } }),
 };

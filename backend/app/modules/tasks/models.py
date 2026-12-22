@@ -23,4 +23,7 @@ class Task(Base):
     due_date: Mapped[date | None] = mapped_column(Date, index=True)
     priority: Mapped[int] = mapped_column(Integer, default=1)  # 0 low, 1 normal, 2 high
     done_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    # Set on tasks that another module owns (see linked.py) and the page that explains them.
+    source_key: Mapped[str | None] = mapped_column(String(100), unique=True, index=True)
+    link: Mapped[str | None] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)

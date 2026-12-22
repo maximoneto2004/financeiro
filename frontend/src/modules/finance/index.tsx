@@ -3,6 +3,7 @@ import { BudgetsPage } from "./BudgetsPage";
 import { DashboardPage } from "./DashboardPage";
 import { GoalsPage } from "./GoalsPage";
 import { ImportPage } from "./ImportPage";
+import { InvoicesPage } from "./InvoicesPage";
 import { RulesPage } from "./RulesPage";
 import { SubscriptionsPage } from "./SubscriptionsPage";
 import { SyncPage } from "./SyncPage";
@@ -25,6 +26,7 @@ export const financeModule: FrontendModule = {
       ownerFilter: true,
       render: ({ owner }) => <TransactionsPage owner={owner} />,
     },
+    { route: "financas/notas", label: "Notas fiscais", render: () => <InvoicesPage /> },
     {
       route: "financas/orcamentos",
       label: "Orçamentos",

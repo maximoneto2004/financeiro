@@ -7,7 +7,10 @@ export function TaskList({ tasks, onEdit }: { tasks: Task[]; onEdit?: (t: Task) 
   const qc = useQueryClient();
   const done = useMutation({
     mutationFn: ({ id, value }: { id: number; value: boolean }) => tasksApi.setDone(id, value),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks"] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["tasks"] });
+      void qc.invalidateQueries({ queryKey: ["invoices"] });
+    },
   });
   return (
     <ul className="divide-y divide-slate-100">
@@ -34,7 +37,12 @@ export function TaskList({ tasks, onEdit }: { tasks: Task[]; onEdit?: (t: Task) 
                 {t.overdue ? `atrasada · ${due}` : due}
               </Badge>
             )}
-            {onEdit && (
+            {t.link && (
+              <a className="text-xs text-teal-700 hover:underline" href={`#/${t.link}`}>
+                Abrir
+              </a>
+            )}
+            {onEdit && !t.link && (
               <button
                 type="button"
                 className="text-xs text-teal-700 hover:underline"

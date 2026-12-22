@@ -11,6 +11,7 @@ const task = (due_date: string | null): Task => ({
   done_at: null,
   created_at: "2026-12-01T00:00:00Z",
   overdue: false,
+  link: null,
 });
 
 describe("dueLabel", () => {
