@@ -104,7 +104,11 @@ class Account(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     number: Mapped[str | None] = mapped_column(String(50))
     provider_item_id: Mapped[str | None] = mapped_column(String(100))
-    balance_cents: Mapped[int | None] = mapped_column(BigInteger)
+    balance_cents: Mapped[int | None] = mapped_column(BigInteger)  # always BRL
+    # ISO code of the account's own currency. For non-BRL accounts balance_cents is converted by
+    # PTAX and the account's own figure is kept in balance_original_cents.
+    currency: Mapped[str] = mapped_column(String(3), default="BRL", server_default="BRL")
+    balance_original_cents: Mapped[int | None] = mapped_column(BigInteger)
     balance_updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     # True once the user edits owner_type, so syncs stop guessing PF/PJ for this account.
     owner_locked: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -135,7 +139,11 @@ class Transaction(Base):
     external_id: Mapped[str] = mapped_column(String(150), unique=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
     date: Mapped[date] = mapped_column(Date, index=True)
-    amount_cents: Mapped[int] = mapped_column(BigInteger)
+    amount_cents: Mapped[int] = mapped_column(BigInteger)  # always BRL
+    # Currency the transaction was made in. When not BRL, original_amount_cents holds the amount
+    # in it (same sign as amount_cents).
+    currency: Mapped[str] = mapped_column(String(3), default="BRL", server_default="BRL")
+    original_amount_cents: Mapped[int | None] = mapped_column(BigInteger)
     description: Mapped[str] = mapped_column(String(255))
     raw_description: Mapped[str | None] = mapped_column(String(255))
     category_id: Mapped[int | None] = mapped_column(

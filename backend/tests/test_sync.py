@@ -439,3 +439,141 @@ def test_pix_to_ifood_is_delivery(db: Session) -> None:
         "PIX ENVIADO IFOOD.COM AGENCIA DE RESTAURANTES ONLINE S.A.", None, "Transfers"
     )
     assert match.category_id == category_paths(db)["Alimentação/Delivery"]
+
+
+# -- foreign currencies -----------------------------------------------------------------------
+
+
+def test_international_card_charge_uses_amount_in_account_currency(
+    db: Session, settings: Settings
+) -> None:
+    fake = FakePluggy()
+    row = _card_row("usd-1", "POSTED", None)
+    row.update(
+        {
+            "description": "AI SERVICE",
+            "amount": 15.0,
+            "amountInAccountCurrency": 89.54,
+            "currencyCode": "USD",
+        }
+    )
+    fake.transactions["acc-card-pf"][0]["results"].append(row)
+    run_sync(db, fake.client(), settings)
+    tx = _tx(db, "usd-1")
+    assert tx.amount_cents == -8954  # what the bank charged in reais
+    assert tx.currency == "USD" and tx.original_amount_cents == -1500
+    plain = db.scalar(
+        select(Transaction).where(
+            Transaction.currency == "BRL", Transaction.source == Source.PLUGGY
+        )
+    )
+    assert plain is not None and plain.original_amount_cents is None
+
+
+def _usd_account(fake: FakePluggy) -> None:
+    fake.accounts["results"].append(
+        {
+            "id": "acc-wise-usd",
+            "itemId": ITEM_ID,
+            "type": "BANK",
+            "subtype": "CHECKING_ACCOUNT",
+            "number": "WISE-1",
+            "name": "USD balance",
+            "balance": 100.0,
+            "currencyCode": "USD",
+            "taxNumber": "000.000.000-00",
+        }
+    )
+    fake.transactions["acc-wise-usd"] = [
+        {
+            "results": [
+                {
+                    "id": "wise-in",
+                    "accountId": "acc-wise-usd",
+                    "date": "2026-12-05T10:00:00.000Z",  # Saturday: Friday's PTAX applies
+                    "description": "Payment received",
+                    "amount": 1000.0,
+                    "currencyCode": "USD",
+                    "type": "CREDIT",
+                },
+                {
+                    "id": "wise-out",
+                    "accountId": "acc-wise-usd",
+                    "date": "2026-12-01T10:00:00.000Z",
+                    "description": "Card purchase",
+                    "amount": 20.0,
+                    "currencyCode": "EUR",
+                    "amountInAccountCurrency": 21.5,
+                    "type": "DEBIT",
+                },
+            ]
+        }
+    ]
+
+
+def test_usd_account_is_converted_by_ptax(
+    db: Session, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from decimal import Decimal
+
+    from app.modules.finance import fx
+
+    quotes = [(date(2026, 12, 1), Decimal("5.40")), (date(2026, 12, 4), Decimal("5.50"))]
+    monkeypatch.setattr(fx, "fetch_ptax_currency", lambda cur, start, end, http=None: quotes)
+    fake = FakePluggy()
+    _usd_account(fake)
+    result = run_sync(db, fake.client(), settings)
+    assert result.status == SyncStatus.SUCCESS
+
+    account = db.scalar(select(Account).where(Account.external_id == "acc-wise-usd"))
+    assert account is not None and account.currency == "USD"
+    assert account.balance_original_cents == 10000
+    assert account.balance_cents == 55000  # US$ 100 at the latest PTAX (5.50), never R$ 100
+
+    received = _tx(db, "wise-in")
+    assert received.currency == "USD" and received.original_amount_cents == 100000
+    assert received.amount_cents == 550000
+    spent = _tx(db, "wise-out")  # EUR purchase: the account's USD figure is converted
+    assert spent.original_amount_cents == -2150 and spent.amount_cents == -11610
+
+
+def test_usd_account_without_any_quote_fails_only_that_item(
+    db: Session, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import httpx
+
+    from app.modules.finance import fx
+
+    def offline(*_: object, **__: object) -> list[object]:
+        raise httpx.ConnectError("offline")
+
+    monkeypatch.setattr(fx, "fetch_ptax_currency", offline)
+    fake = FakePluggy()
+    _usd_account(fake)
+    result = run_sync(db, fake.client(), settings)
+    assert result.status == SyncStatus.ERROR
+    assert "cotação USD/BRL" in (result.items[0].error or "")
+    assert db.scalar(select(Transaction).where(Transaction.currency == "USD")) is None
+
+
+def test_rate_book_uses_cached_quotes_offline(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    from decimal import Decimal
+
+    import httpx
+
+    from app.modules.finance import fx
+
+    monkeypatch.setattr(
+        fx,
+        "fetch_ptax_currency",
+        lambda *a, **k: [(date(2026, 12, 3), Decimal("5.45"))],
+    )
+    fx.RateBook(db).load("USD", date(2026, 12, 1))
+
+    def offline(*_: object, **__: object) -> list[object]:
+        raise httpx.ConnectError("offline")
+
+    monkeypatch.setattr(fx, "fetch_ptax_currency", offline)
+    book = fx.RateBook(db)
+    book.load("USD", date(2026, 12, 1))
+    assert book.rate("USD", date(2026, 12, 7)) == Decimal("5.45")

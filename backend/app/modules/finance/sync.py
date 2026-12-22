@@ -27,6 +27,7 @@ from app.config import Settings
 from app.core_models import AppMeta
 from app.modules.finance.categorize import Categorizer
 from app.modules.finance.demo import clear_demo_data, has_demo_data
+from app.modules.finance.fx import FxUnavailableError, RateBook, convert_cents
 from app.modules.finance.goals import record_snapshot
 from app.modules.finance.models import (
     Account,
@@ -87,10 +88,48 @@ def to_cents(value: float | None) -> int:
     return int(Decimal(str(value)).quantize(Decimal("0.01"), ROUND_HALF_UP) * 100)
 
 
-def signed_cents(tx: PluggyTransaction) -> int:
+def _sign(tx: PluggyTransaction, cents: int) -> int:
     """Negative = money out. Pluggy's `type` is authoritative (card charges come positive)."""
-    cents = abs(to_cents(tx.amount))
+    cents = abs(cents)
     return -cents if tx.type.upper() == "DEBIT" else cents
+
+
+def signed_cents(tx: PluggyTransaction, account_currency: str = "BRL") -> int:
+    """Signed amount in the account's currency.
+
+    `amount` is in the transaction's own currency (`currencyCode`); for international
+    transactions Pluggy also sends `amountInAccountCurrency` (e.g. a USD charge on a BRL card:
+    amount 15.00 USD, amountInAccountCurrency 89.54 BRL, the bank's conversion).
+    """
+    value = tx.amount
+    tx_currency = (tx.currencyCode or account_currency).upper()
+    if tx_currency != account_currency and tx.amountInAccountCurrency is not None:
+        value = tx.amountInAccountCurrency
+    return _sign(tx, to_cents(value))
+
+
+@dataclass(frozen=True)
+class Amounts:
+    amount_cents: int  # BRL
+    currency: str
+    original_cents: int | None  # in `currency` when it is not BRL
+
+
+def transaction_amounts(
+    tx: PluggyTransaction, account_currency: str, rate: Decimal | None = None
+) -> Amounts:
+    """BRL amount plus the original currency figure. `rate` (BRL per unit of the account's
+    currency, PTAX of the day) is needed only for accounts not in BRL."""
+    account_currency = account_currency.upper()
+    tx_currency = (tx.currencyCode or account_currency).upper()
+    in_account = signed_cents(tx, account_currency)
+    if account_currency == "BRL":
+        if tx_currency == "BRL":
+            return Amounts(in_account, "BRL", None)
+        return Amounts(in_account, tx_currency, _sign(tx, to_cents(tx.amount)))
+    if rate is None:
+        raise FxUnavailableError(f"cotação {account_currency}/BRL indisponível")
+    return Amounts(convert_cents(in_account, rate), account_currency, in_account)
 
 
 def is_item_expired(item: PluggyItem) -> bool:
@@ -161,7 +200,7 @@ def item_institution(accounts: list[PluggyAccount], connector_name: str | None) 
     return "Open Finance"
 
 
-FULL_RESYNC_KEY = "finance_full_resync_v2"  # set after one full re-read (installment fix)
+FULL_RESYNC_KEY = "finance_full_resync_v3"  # set after one full re-read (foreign currency fix)
 
 
 def add_months(day: date, months: int) -> date:
@@ -270,12 +309,19 @@ def _aware(value: datetime) -> datetime:
 
 
 class Synchronizer:
-    def __init__(self, session: Session, client: PluggyClient, settings: Settings) -> None:
+    def __init__(
+        self,
+        session: Session,
+        client: PluggyClient,
+        settings: Settings,
+        rates: RateBook | None = None,
+    ) -> None:
         self.session = session
         self.client = client
         self.settings = settings
         self.categorizer = Categorizer(session)
         self.today = clock.today()
+        self.rates = rates or RateBook(session)
 
     # -- items ------------------------------------------------------------------------------
     def _store_item(self, item: PluggyItem) -> PluggyItemState:
@@ -304,6 +350,8 @@ class Synchronizer:
                     Account.source == Source.PLUGGY,
                     Account.number == remote.number,
                     Account.type == account_type(remote),
+                    # Multi-currency providers (Wise) may give one account per currency.
+                    Account.currency == (remote.currencyCode or "BRL").upper(),
                 )
             )
             if account is not None:
@@ -324,10 +372,22 @@ class Synchronizer:
         account.type = account_type(remote)
         account.number = remote.number
         account.provider_item_id = item_id
+        account.currency = (remote.currencyCode or "BRL").upper()
+        if account.currency != "BRL":
+            self.rates.load(
+                account.currency, self.today - timedelta(self.settings.sync_history_days)
+            )
         if remote.balance is not None:
-            account.balance_cents = to_cents(remote.balance)
+            balance = to_cents(remote.balance)
             if account.type == AccountType.CREDIT_CARD:
-                account.balance_cents = -abs(account.balance_cents)  # amount owed
+                balance = -abs(balance)  # amount owed
+            if account.currency == "BRL":
+                account.balance_cents = balance
+                account.balance_original_cents = None
+            else:
+                account.balance_original_cents = balance
+                rate = self.rates.rate(account.currency, self.today)
+                account.balance_cents = convert_cents(balance, rate)
             account.balance_updated_at = datetime.now(UTC)
         self.session.flush()
         return account
@@ -383,7 +443,13 @@ class Synchronizer:
         meta = remote.creditCardMetadata
         tx.installment_number = meta.installmentNumber if meta else None
         tx.installment_total = meta.totalInstallments if meta else None
-        tx.amount_cents = signed_cents(remote)
+        rate = None
+        if account.currency != "BRL":
+            rate = self.rates.rate(account.currency, remote.date.date())
+        amounts = transaction_amounts(remote, account.currency, rate)
+        tx.amount_cents = amounts.amount_cents
+        tx.currency = amounts.currency
+        tx.original_amount_cents = amounts.original_cents
         tx.description = (remote.description or "")[:255]
         tx.raw_description = (remote.descriptionRaw or remote.description or "")[:255]
         tx.provider_category = remote.category
@@ -537,7 +603,7 @@ def _run(session: Session, client: PluggyClient, settings: Settings, *, force: b
         try:
             result = sync.sync_item(item_id)
             session.commit()
-        except PluggyAPIError as exc:
+        except (PluggyAPIError, FxUnavailableError) as exc:
             session.rollback()
             log.warning("Pluggy sync failed for item %s…: %s", item_id[:8], exc)
             result = ItemResult(item_id=item_id, ok=False, error=str(exc))

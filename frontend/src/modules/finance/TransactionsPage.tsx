@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, Empty } from "../../components/ui";
 import { lastDays, monthRange } from "../../lib/dates";
-import { formatBRL, formatDate } from "../../lib/format";
+import { formatBRL, formatDate, formatMoney } from "../../lib/format";
 import { AiSuggestions } from "./AiSuggestions";
 import { CategoryDot, CategorySelect } from "./CategorySelect";
 import {
@@ -608,6 +608,11 @@ function TransactionRow({
         }`}
       >
         {formatBRL(tx.amount_cents)}
+        {tx.currency !== "BRL" && tx.original_amount_cents !== null && (
+          <p className="text-xs text-slate-400" title="Valor original, convertido para reais">
+            {formatMoney(tx.original_amount_cents, tx.currency)}
+          </p>
+        )}
       </td>
     </tr>
   );

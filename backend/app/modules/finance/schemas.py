@@ -37,6 +37,8 @@ class AccountOut(ORMModel):
     active: bool
     balance_cents: int | None
     balance_updated_at: datetime | None
+    currency: str = "BRL"
+    balance_original_cents: int | None = None
 
 
 class CategoryOut(ORMModel):
@@ -53,6 +55,8 @@ class TransactionOut(ORMModel):
     account_id: int
     date: date
     amount_cents: int
+    currency: str = "BRL"
+    original_amount_cents: int | None = None
     description: str
     raw_description: str | None
     category_id: int | None

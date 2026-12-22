@@ -18,6 +18,9 @@ export interface Account {
   active: boolean;
   balance_cents: number | null;
   balance_updated_at: string | null;
+  /** ISO code; balance_cents is always BRL, balance_original_cents is in this currency. */
+  currency: string;
+  balance_original_cents: number | null;
 }
 
 export interface Category {
@@ -33,7 +36,11 @@ export interface Transaction {
   id: number;
   account_id: number;
   date: string;
+  /** Always BRL. */
   amount_cents: number;
+  /** Currency the transaction was made in; original_amount_cents is in it when not BRL. */
+  currency: string;
+  original_amount_cents: number | null;
   description: string;
   raw_description: string | null;
   category_id: number | null;

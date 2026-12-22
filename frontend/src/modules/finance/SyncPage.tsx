@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, Card, Empty } from "../../components/ui";
 import { api, type Account, type SyncRun } from "./api";
-import { formatBRL, formatDate, formatDateTime } from "../../lib/format";
+import { formatBRL, formatDate, formatDateTime, formatMoney } from "../../lib/format";
 
 const runStatus: Record<SyncRun["status"], { label: string; tone: string }> = {
   running: { label: "Rodando", tone: "blue" },
@@ -149,6 +149,9 @@ export function SyncPage() {
                 <p className="text-xs text-slate-500">
                   {account.institution} · {accountTypeLabel[account.type]}
                   {account.balance_cents !== null && ` · saldo ${formatBRL(account.balance_cents)}`}
+                  {account.currency !== "BRL" &&
+                    account.balance_original_cents !== null &&
+                    ` (${formatMoney(account.balance_original_cents, account.currency)} pela PTAX)`}
                 </p>
               </div>
               <select

@@ -5,6 +5,16 @@ export function formatBRL(cents: number): string {
   return brl.format(cents / 100);
 }
 
+/** Formats integer cents in any ISO currency, e.g. (1500, "USD") -> "US$ 15,00". */
+export function formatMoney(cents: number, currency = "BRL"): string {
+  if (currency === "BRL") return formatBRL(cents);
+  try {
+    return new Intl.NumberFormat("pt-BR", { style: "currency", currency }).format(cents / 100);
+  } catch {
+    return `${currency} ${(cents / 100).toFixed(2)}`;
+  }
+}
+
 /** Formats an ISO date ("2026-12-07" or full timestamp) as "07/12/2026" without timezone shifts. */
 export function formatDate(iso: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
@@ -49,13 +59,6 @@ export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
   const value = new Date(iso);
   return Number.isNaN(value.getTime()) ? iso : dateTime.format(value);
-}
-
-const usd = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "USD" });
-
-/** Formats integer cents in the given currency. */
-export function formatMoney(cents: number, currency: "BRL" | "USD" = "BRL"): string {
-  return currency === "USD" ? usd.format(cents / 100) : formatBRL(cents);
 }
 
 const compact = new Intl.NumberFormat("pt-BR", {
