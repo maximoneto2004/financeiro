@@ -190,6 +190,22 @@ def build_pdf(session: Session, settings: Settings, ctx: ReportContext) -> tuple
     return filename, content
 
 
+def build_message(session: Session, settings: Settings, ctx: ReportContext) -> str:
+    """WhatsApp text that goes with the PDF (*bold* is WhatsApp markup)."""
+    parts = [f"*{KIND_LABELS[ctx.kind]}* · {subtitle(ctx)}"]
+    for module in enabled_modules(settings):
+        if module.report_message is None:
+            continue
+        try:
+            lines = module.report_message(session, ctx)
+        except Exception:  # the PDF still goes, with a shorter text
+            log.exception("Report message failed for module %s", module.key)
+            continue
+        if lines:
+            parts.append("\n".join(lines))
+    return "\n\n".join(parts)
+
+
 def generate(
     session: Session,
     settings: Settings,
@@ -220,7 +236,7 @@ def generate(
         session.commit()
         return run
     if send and settings.whatsapp_configured:
-        caption = f"{KIND_LABELS[kind]} · {subtitle(ctx)}"
+        caption = build_message(session, settings, ctx)
         try:
             send_document(settings, content, filename, caption)
             run.status, run.sent_at = "sent", datetime.now(UTC)

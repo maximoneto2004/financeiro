@@ -418,6 +418,14 @@ Brasil). Envio em USD para banco no Brasil usa o valor real em BRL da atividade,
 com o Pix recebido; conversão entre saldos vira duas pernas internas. Job a cada
 `WISE_SYNC_HOURS` (padrão 3) e cartão em Ajustes › Sincronização.
 
+**Texto no WhatsApp com variação de gastos ✅** (2026-12-22, pedido do Máximo): a legenda do PDF
+virou um resumo. `Module.report_message(session, ctx) -> list[str]` (finanças em
+`finance/summary.py`), montado por `reports/service.build_message` e enviado no `text` do mesmo
+`POST /send/media`. As transações não têm hora: só dias que os dados do banco já cobrem entram na
+comparação (`data_coverage`, por `last_synced_at`/`last_updated_at` do item), então às 21h o diário
+normalmente compara ontem com anteontem e mostra "Hoje, até agora" à parte. Antes de cada relatório
+agendado roda `Module.refresh` (finanças: `sync_job`).
+
 **Próximo passo:** testar tudo no PC; depois, ideias do item 14 (multiusuário) ou o que o
 Máximo pedir.
 

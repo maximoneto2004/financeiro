@@ -83,6 +83,11 @@ alertas e os **destaques** de cada módulo. Depois vêm gráficos: gasto de cada
 de 8 semanas, 12 meses contra a média de 6, roscas de entradas e gastos, categorias que mais
 subiram e caíram, treinos por semana, quando a próxima meta de patrimônio deve chegar e as cobranças do próximo mês.
 
+Junto do PDF vai um **texto** dizendo quanto os gastos subiram ou caíram: o diário compara com o dia
+anterior, o semanal com a semana passada e o mensal com o mês passado, sempre com o mesmo número de
+dias e sem transferências entre contas próprias. Como o banco manda os dados cerca de uma vez por
+dia, o dia que ainda não chegou completo fica fora da comparação e aparece à parte.
+
 O andamento está em [`CLAUDE.md`](CLAUDE.md#status).
 
 ## Requisitos

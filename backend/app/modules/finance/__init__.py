@@ -15,8 +15,9 @@ def _build() -> Module:
     from app.modules.finance.import_api import router as import_router
     from app.modules.finance.report import report_sections
     from app.modules.finance.rules_api import router as rules_router
-    from app.modules.finance.scheduler import register_jobs
+    from app.modules.finance.scheduler import register_jobs, sync_job
     from app.modules.finance.seed import seed
+    from app.modules.finance.summary import report_message
     from app.modules.finance.sync_api import router as sync_router
     from app.modules.finance.transactions_api import router as transactions_router
 
@@ -37,6 +38,8 @@ def _build() -> Module:
         seed=seed,
         import_models=_import_models,
         report_sections=report_sections,
+        report_message=report_message,
+        refresh=sync_job,
     )
 
 

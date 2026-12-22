@@ -10,6 +10,7 @@ from apscheduler.triggers.cron import CronTrigger
 
 from app.config import Settings
 from app.db import SessionLocal
+from app.modules import enabled_modules
 from app.reports.blocks import ReportKind
 from app.reports.service import generate
 
@@ -19,8 +20,12 @@ log = logging.getLogger(__name__)
 def report_job(kind: str) -> None:
     from app.config import get_settings
 
+    settings = get_settings()
+    for module in enabled_modules(settings):
+        if module.refresh:
+            module.refresh()
     with SessionLocal() as session:
-        run = generate(session, get_settings(), ReportKind(kind), trigger="schedule")
+        run = generate(session, settings, ReportKind(kind), trigger="schedule")
         log.info("Scheduled %s report: %s", kind, run.status)
 
 

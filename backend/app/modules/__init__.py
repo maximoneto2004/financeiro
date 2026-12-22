@@ -38,6 +38,10 @@ class Module:
     import_models: Callable[[], None] | None = None
     report_sections: Callable[[Session, ReportContext], list[Section]] | None = None
     """Sections this module adds to the daily/weekly/monthly PDF reports."""
+    report_message: Callable[[Session, ReportContext], list[str]] | None = None
+    """Lines this module adds to the WhatsApp text that goes with the PDF."""
+    refresh: Callable[[], None] | None = None
+    """Pulls new data from outside; runs right before a scheduled report. Must not raise."""
 
 
 def all_modules() -> list[Module]:
