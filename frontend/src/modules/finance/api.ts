@@ -14,7 +14,7 @@ export interface Account {
   name: string;
   type: "checking" | "credit_card" | "savings";
   owner_type: "PF" | "PJ";
-  source: "pluggy" | "inter_api" | "file" | "manual";
+  source: "pluggy" | "inter_api" | "wise_api" | "file" | "manual";
   active: boolean;
   balance_cents: number | null;
   balance_updated_at: string | null;
@@ -472,6 +472,14 @@ export interface AiSuggestions {
   skipped: number;
 }
 
+export interface WiseStatus {
+  configured: boolean;
+  last_at: string | null;
+  last_new: number | null;
+  last_accounts: number | null;
+  last_error: string | null;
+}
+
 export interface InterStatus {
   configured: boolean;
   last_at: string | null;
@@ -572,4 +580,6 @@ export const api = {
     request<{ updated: number }>("POST", "/api/finance/ai/accept", { body: { items } }),
   interStatus: () => get<InterStatus>("/api/finance/sync/inter"),
   interSync: () => request<InterStatus>("POST", "/api/finance/sync/inter"),
+  wiseStatus: () => get<WiseStatus>("/api/finance/sync/wise"),
+  wiseSync: () => request<WiseStatus>("POST", "/api/finance/sync/wise"),
 };

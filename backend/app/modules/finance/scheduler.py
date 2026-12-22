@@ -23,6 +23,7 @@ from app.scheduler import get_scheduler
 log = logging.getLogger(__name__)
 
 DAILY_JOB_ID = "daily-sync"
+WISE_JOB_ID = "wise-sync"
 CATCH_UP_DELAY = timedelta(seconds=60)
 
 
@@ -54,8 +55,32 @@ def _inter_job(settings: Settings) -> None:
         log.warning("Scheduled Inter PJ sync failed")
 
 
+def wise_job() -> None:
+    from app.modules.finance.wise import run_wise_sync
+
+    settings = get_settings()
+    if not settings.wise_configured:
+        return
+    try:
+        with SessionLocal() as session:
+            run_wise_sync(session, settings)
+    except Exception:  # the error is stored for the status screen
+        log.warning("Scheduled Wise sync failed")
+
+
 def register_jobs(scheduler: Any, settings: Settings) -> None:
     tz = ZoneInfo(settings.timezone)
+    if settings.wise_configured:
+        # Wise is real time (unlike Pluggy's daily refresh): read it every few hours.
+        scheduler.add_job(
+            wise_job,
+            "interval",
+            hours=max(settings.wise_sync_hours, 1),
+            next_run_time=datetime.now(tz) + CATCH_UP_DELAY,
+            id=WISE_JOB_ID,
+            coalesce=True,
+            misfire_grace_time=3600,
+        )
     scheduler.add_job(
         sync_job,
         CronTrigger(hour=settings.sync_hour, minute=0, timezone=tz),

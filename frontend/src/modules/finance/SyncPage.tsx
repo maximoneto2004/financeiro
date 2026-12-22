@@ -89,6 +89,7 @@ export function SyncPage() {
         </p>
       </Card>
 
+      <WiseCard />
       <InterCard />
 
       {!!data?.items.length && (
@@ -206,6 +207,43 @@ export function SyncPage() {
         )}
       </Card>
     </div>
+  );
+}
+
+/** Wise through its API (read-only token): only shown once WISE_API_TOKEN is in the .env. */
+function WiseCard() {
+  const queryClient = useQueryClient();
+  const status = useQuery({ queryKey: ["wise-status"], queryFn: api.wiseStatus });
+  const sync = useMutation({
+    mutationFn: api.wiseSync,
+    onSettled: () => queryClient.invalidateQueries(),
+  });
+  const data = status.data;
+  if (!data?.configured) return null;
+  return (
+    <Card
+      title="Wise (API)"
+      action={
+        <Button disabled={sync.isPending} onClick={() => sync.mutate()}>
+          {sync.isPending ? "Lendo…" : "Ler agora"}
+        </Button>
+      }
+    >
+      <p className="text-sm text-slate-600">
+        Última leitura: {data.last_at ? formatDateTime(data.last_at) : "nunca"}
+        {data.last_new !== null && ` · ${data.last_new} novas`}
+        {data.last_accounts !== null && ` · ${data.last_accounts} saldos`}
+      </p>
+      {(sync.error || data.last_error) && (
+        <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
+          {sync.error?.message ?? data.last_error}
+        </p>
+      )}
+      <p className="mt-3 text-xs text-slate-500">
+        Lê saldos e movimentações a cada poucas horas (WISE_SYNC_HOURS), só leitura. Valores em
+        dólar entram em reais pela PTAX do dia, ou pelo valor em reais que a Wise mostra.
+      </p>
+    </Card>
   );
 }
 

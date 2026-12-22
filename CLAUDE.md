@@ -405,6 +405,19 @@ abas e gráficos. Hoje (`hub/TodayPage.tsx`) compõe três cartões fixos: gasto
 eventos + tarefas do dia e atrasadas, criar tarefa) e treino do dia. `agenda/CalendarPage.tsx`:
 mês em grade seg→dom (`calendar.ts`), eventos e tarefas por dia, painel do dia escolhido.
 
+**Moeda estrangeira e Wise ✅** (2026-12-22, migrações 0019 e 0020): `amount_cents` e
+`balance_cents` são sempre BRL; `currency` + `original_amount_cents` (transação) e
+`currency` + `balance_original_cents` (conta) guardam o valor na outra moeda. Na Pluggy,
+`amount` vem na moeda da transação e `amountInAccountCurrency` na da conta (compra em USD no
+cartão BRL usa o valor cobrado pelo banco). Conta em outra moeda converte pela PTAX do dia
+(`fx.RateBook`, cache `finance.fx.daily.<MOEDA>` em `app_meta`). Wise (`finance/wise.py`,
+`Source.WISE_API`): o Meu Pluggy não cobre conta Wise CNPJ, então lê pela API com token
+somente leitura (`WISE_API_TOKEN`): `/v2/profiles`, saldos v4 (uma conta por moeda,
+`wise-<perfil>-<moeda>`) e `/v1/profiles/{id}/activities` (extrato dá 403 para contas do
+Brasil). Envio em USD para banco no Brasil usa o valor real em BRL da atividade, para parear
+com o Pix recebido; conversão entre saldos vira duas pernas internas. Job a cada
+`WISE_SYNC_HOURS` (padrão 3) e cartão em Ajustes › Sincronização.
+
 **Próximo passo:** testar tudo no PC; depois, ideias do item 14 (multiusuário) ou o que o
 Máximo pedir.
 

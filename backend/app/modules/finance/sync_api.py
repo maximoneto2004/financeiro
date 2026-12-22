@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app.api.deps import SessionDep
 from app.config import get_settings
-from app.modules.finance import inter
+from app.modules.finance import inter, wise
 from app.modules.finance.models import PluggyItemState, SyncRun, SyncStatus
 from app.modules.finance.scheduler import next_run_at
 from app.modules.finance.sync import SyncBusyError, last_success, make_client, run_sync
@@ -138,6 +138,38 @@ class InterStatusOut(BaseModel):
     last_at: str | None = None
     last_new: int | None = None
     last_error: str | None = None
+
+
+class WiseStatusOut(BaseModel):
+    configured: bool
+    last_at: str | None = None
+    last_new: int | None = None
+    last_accounts: int | None = None
+    last_error: str | None = None
+
+
+@router.get("/wise", response_model=WiseStatusOut)
+def wise_status(session: SessionDep) -> WiseStatusOut:
+    last = wise.last_run(session) or {}
+    return WiseStatusOut(
+        configured=get_settings().wise_configured,
+        last_at=last.get("at"),
+        last_new=last.get("new"),
+        last_accounts=last.get("accounts"),
+        last_error=last.get("error"),
+    )
+
+
+@router.post("/wise", response_model=WiseStatusOut)
+def wise_sync(session: SessionDep) -> WiseStatusOut:
+    settings = get_settings()
+    if not settings.wise_configured:
+        raise HTTPException(400, "Wise não configurada: preencha WISE_API_TOKEN no .env")
+    try:
+        wise.run_wise_sync(session, settings)
+    except wise.WiseError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    return wise_status(session)
 
 
 @router.get("/inter", response_model=InterStatusOut)

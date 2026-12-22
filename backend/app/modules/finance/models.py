@@ -53,6 +53,7 @@ class Source(enum.StrEnum):
     INTER_API = "inter_api"
     FILE = "file"
     MANUAL = "manual"
+    WISE_API = "wise_api"
 
 
 class CategoryKind(enum.StrEnum):

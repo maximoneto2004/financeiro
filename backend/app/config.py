@@ -100,6 +100,16 @@ class Settings(BaseSettings):
     inter_account_number: str = ""  # conta corrente, digits only
     inter_base_url: str = "https://cdpj.partners.bancointer.com.br"
 
+    # Wise API (optional): read-only personal API token from Wise > Settings > API tokens.
+    # Business profiles too; balances and activities are read, never anything that moves money.
+    wise_api_token: SecretStr = SecretStr("")
+    wise_base_url: str = "https://api.wise.com"
+    wise_sync_hours: int = 3
+
+    @property
+    def wise_configured(self) -> bool:
+        return bool(self.wise_api_token.get_secret_value().strip())
+
     @property
     def inter_configured(self) -> bool:
         return bool(
