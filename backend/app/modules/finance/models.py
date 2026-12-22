@@ -336,6 +336,43 @@ class InvoiceReceipt(Base):
     sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime())  # to the accountant
 
 
+class InvoiceManualReceipt(Base):
+    """Money to invoice that came into an account the hub does not read. Kept out of
+    `transactions` so it never counts as income twice."""
+
+    __tablename__ = "invoice_manual_receipts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    date: Mapped[date] = mapped_column(Date)
+    payer: Mapped[str] = mapped_column(String(150))
+    currency: Mapped[str] = mapped_column(String(3))
+    original_amount_cents: Mapped[int | None] = mapped_column(BigInteger)  # None when BRL
+    amount_cents: Mapped[int] = mapped_column(BigInteger)  # BRL
+    skipped: Mapped[bool] = mapped_column(Boolean, default=False)
+    issued_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
+class InvoicePayer(Base):
+    """Who the invoice is issued to (a client abroad). Filled in once, reused every week."""
+
+    __tablename__ = "invoice_payers"
+
+    key: Mapped[str] = mapped_column(String(150), primary_key=True)  # invoices.payer_key(name)
+    legal_name: Mapped[str | None] = mapped_column(String(200))
+    tax_id: Mapped[str | None] = mapped_column(String(60))
+    no_tax_id: Mapped[bool] = mapped_column(Boolean, default=False)  # the client has none
+    street: Mapped[str | None] = mapped_column(String(200))
+    number: Mapped[str | None] = mapped_column(String(30))
+    district: Mapped[str | None] = mapped_column(String(100))
+    city: Mapped[str | None] = mapped_column(String(100))
+    state: Mapped[str | None] = mapped_column(String(100))
+    postal_code: Mapped[str | None] = mapped_column(String(30))
+    country: Mapped[str | None] = mapped_column(String(100))
+    email: Mapped[str | None] = mapped_column(String(200))
+    service: Mapped[str | None] = mapped_column(Text)
+
+
 class RecurringCharge(Base):
     """User choices about a detected recurring charge (detection itself is computed on the fly)."""
 

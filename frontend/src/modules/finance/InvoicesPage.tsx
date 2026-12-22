@@ -2,10 +2,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Badge, Button, Card, Empty } from "../../components/ui";
 import { formatBRL, formatDate } from "../../lib/format";
-import { api, type InvoiceReceipt, type InvoiceWeek, type Invoices } from "./api";
+import { AddReceiptForm, PayerDetails } from "./InvoiceForms";
+import {
+  api,
+  type InvoicePayer,
+  type InvoiceReceipt,
+  type InvoiceWeek,
+  type Invoices,
+} from "./api";
 import { accountantText, originalAmount, weekLabel } from "./invoices";
 
-/** Money received on Wise, week by week, to invoice and hand over to the accountant. */
+/** Money received from clients, week by week, to invoice and hand over to the accountant. */
 export function InvoicesPage() {
   const qc = useQueryClient();
   const invoices = useQuery({ queryKey: ["invoices"], queryFn: api.invoices });
@@ -17,39 +24,64 @@ export function InvoicesPage() {
     },
   });
   const data = invoices.data;
+  const [adding, setAdding] = useState(false);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-500">
-        <p>Recebimentos da Wise por semana. Valores em reais pela PTAX do dia.</p>
+        <p>Recebimentos por semana. Dólar convertido pela PTAX do dia.</p>
         {data && (
-          <label className="flex items-center gap-2">
-            Controlar desde
-            <input
-              type="date"
-              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5"
-              key={data.tracking_start}
-              defaultValue={data.tracking_start}
-              onChange={(e) => {
-                const start = e.target.value;
-                if (start >= "2000-01-01") save.mutate(() => api.setInvoicesStart(start));
-              }}
-            />
-          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="ghost" onClick={() => setAdding(!adding)}>
+              {adding ? "Fechar" : "Adicionar recebimento"}
+            </Button>
+            <label className="flex items-center gap-2">
+              Controlar desde
+              <input
+                type="date"
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1.5"
+                key={data.tracking_start}
+                defaultValue={data.tracking_start}
+                onChange={(e) => {
+                  const start = e.target.value;
+                  if (start >= "2000-01-01") save.mutate(() => api.setInvoicesStart(start));
+                }}
+              />
+            </label>
+          </div>
         )}
       </div>
       {(invoices.error ?? save.error) && (
         <p className="text-sm text-rose-700">{(invoices.error ?? save.error)?.message}</p>
       )}
       {invoices.isLoading && <Empty>Carregando…</Empty>}
+      {adding && data && (
+        <AddReceiptForm
+          payers={data.payers.map((p) => p.name)}
+          busy={save.isPending}
+          onAdd={(body) =>
+            save.mutate(() => api.addInvoiceReceipt(body), { onSuccess: () => setAdding(false) })
+          }
+        />
+      )}
+      {data && data.payers.length > 0 && (
+        <PayerDetails
+          payers={data.payers}
+          busy={save.isPending}
+          onSave={(key, body, done) =>
+            save.mutate(() => api.updateInvoicePayer(key, body), { onSuccess: done })
+          }
+        />
+      )}
       {data?.weeks.length === 0 && (
         <Card>
-          <Empty>Nada recebido na Wise desde {formatDate(data.tracking_start)}.</Empty>
+          <Empty>Nada recebido desde {formatDate(data.tracking_start)}.</Empty>
         </Card>
       )}
       {data?.weeks.map((week) => (
         <WeekCard
           key={week.start}
           week={week}
+          payers={data.payers}
           busy={save.isPending}
           onSave={(change) => save.mutate(change)}
         />
@@ -60,14 +92,21 @@ export function InvoicesPage() {
 
 function WeekCard({
   week,
+  payers,
   busy,
   onSave,
 }: {
   week: InvoiceWeek;
+  payers: InvoicePayer[];
   busy: boolean;
   onSave: (change: () => Promise<Invoices>) => void;
 }) {
   const billable = week.receipts.some((r) => !r.skipped);
+  const [showText, setShowText] = useState(false);
+  const text = accountantText(week, payers);
+  const incomplete = payers.filter(
+    (p) => p.missing.length > 0 && week.receipts.some((r) => !r.skipped && r.payer_key === p.key),
+  );
   const update = (body: { issued?: boolean; sent?: boolean }) =>
     onSave(() => api.updateInvoiceWeek(week.start, body));
   return (
@@ -83,11 +122,12 @@ function WeekCard({
       <ul className="divide-y divide-slate-100">
         {week.receipts.map((r) => (
           <ReceiptRow
-            key={r.transaction_id}
+            key={r.id}
             receipt={r}
             isNew={week.late_count > 0 && !r.sent && !r.skipped}
             busy={busy}
-            onSkip={(skipped) => onSave(() => api.skipInvoiceReceipt(r.transaction_id, skipped))}
+            onSkip={(skipped) => onSave(() => api.skipInvoiceReceipt(r.id, skipped))}
+            onDelete={() => onSave(() => api.deleteInvoiceReceipt(r.id))}
           />
         ))}
       </ul>
@@ -105,10 +145,24 @@ function WeekCard({
             busy={busy}
             onChange={(sent) => update({ sent })}
           />
-          <div className="ml-auto">
-            <CopyButton text={accountantText(week)} />
+          <div className="ml-auto flex gap-2">
+            <Button variant="ghost" onClick={() => setShowText(!showText)}>
+              {showText ? "Esconder" : "Ver mensagem"}
+            </Button>
+            <CopyButton text={text} />
           </div>
         </div>
+      )}
+      {billable && !week.sent_at && incomplete.length > 0 && (
+        <p className="mt-3 text-sm text-amber-800">
+          A mensagem ainda sai sem alguns dados de {incomplete.map((p) => p.name).join(" e ")}.
+          Preencha em “Dados de quem paga”.
+        </p>
+      )}
+      {billable && showText && (
+        <pre className="mt-3 rounded-lg bg-slate-50 p-4 font-sans text-sm whitespace-pre-wrap text-slate-700">
+          {text}
+        </pre>
       )}
     </Card>
   );
@@ -132,11 +186,13 @@ function ReceiptRow({
   isNew,
   busy,
   onSkip,
+  onDelete,
 }: {
   receipt: InvoiceReceipt;
   isNew: boolean;
   busy: boolean;
   onSkip: (skipped: boolean) => void;
+  onDelete: () => void;
 }) {
   const original = originalAmount(receipt);
   return (
@@ -147,7 +203,8 @@ function ReceiptRow({
       <span
         className={`min-w-40 flex-1 ${receipt.skipped ? "text-slate-400 line-through" : "text-slate-900"}`}
       >
-        {receipt.description}
+        {receipt.payer}
+        {receipt.manual && <span className="ml-2 text-xs text-slate-500">adicionado à mão</span>}
         {isNew && <span className="ml-2 text-xs font-medium text-amber-800">novo</span>}
       </span>
       <span className={`text-right tabular-nums ${receipt.skipped ? "text-slate-400" : ""}`}>
@@ -157,11 +214,13 @@ function ReceiptRow({
       <button
         type="button"
         disabled={busy}
-        title={receipt.skipped ? "Precisa de nota" : "Não precisa de nota"}
+        title={
+          receipt.manual ? undefined : receipt.skipped ? "Precisa de nota" : "Não precisa de nota"
+        }
         className="ml-auto w-16 text-right text-xs text-teal-700 hover:underline disabled:opacity-50"
-        onClick={() => onSkip(!receipt.skipped)}
+        onClick={() => (receipt.manual ? onDelete() : onSkip(!receipt.skipped))}
       >
-        {receipt.skipped ? "Incluir" : "Dispensar"}
+        {receipt.manual ? "Remover" : receipt.skipped ? "Incluir" : "Dispensar"}
       </button>
     </li>
   );
@@ -205,7 +264,7 @@ function CopyButton({ text }: { text: string }) {
   };
   return (
     <Button variant="ghost" onClick={() => void copy()}>
-      {{ idle: "Copiar resumo", copied: "Copiado", failed: "Não deu para copiar" }[state]}
+      {{ idle: "Copiar mensagem", copied: "Copiado", failed: "Não deu para copiar" }[state]}
     </Button>
   );
 }

@@ -1,6 +1,7 @@
 """Weekly invoices for Wise receipts, with fictitious data."""
 
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -8,8 +9,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app import clock
+from app.modules.finance import fx
 from app.modules.finance.defaults import ensure_default_categories
-from app.modules.finance.invoices import refresh_tasks
+from app.modules.finance.invoices import payer_key, payer_name, refresh_tasks
 from app.modules.finance.models import (
     Account,
     AccountType,
@@ -110,7 +112,7 @@ def test_task_and_page_stay_in_step(
     wise, _ = accounts
     _tx(session, wise, "a", date(2026, 12, 21), 1000)
     (task,) = _tasks(client)
-    assert task["title"] == "Enviar notas da Wise ao contador (21/12 a 27/12)"
+    assert task["title"] == "Enviar notas ao contador (21/12 a 27/12)"
     assert task["link"] == "financas/notas"
 
     # Ticking the task marks the week, and reopening it undoes only the sending.
@@ -160,15 +162,89 @@ def test_receipt_without_invoice_and_reclassified_transfer(
     wise, _ = accounts
     a = _tx(session, wise, "a", date(2026, 12, 21), 1000)
     b = _tx(session, wise, "b", date(2026, 12, 22), 500)
-    (week,) = client.put(f"{URL}/receipts/{a}", json={"skipped": True}).json()["weeks"]
+    (week,) = client.put(f"{URL}/receipts/tx-{a}", json={"skipped": True}).json()["weeks"]
     assert week["total_cents"] == 2500 and len(week["receipts"]) == 2
-    client.put(f"{URL}/receipts/{b}", json={"skipped": True})
+    client.put(f"{URL}/receipts/tx-{b}", json={"skipped": True})
     assert _tasks(client) == []  # nothing left to invoice
-    client.put(f"{URL}/receipts/{b}", json={"skipped": False})
+    client.put(f"{URL}/receipts/tx-{b}", json={"skipped": False})
     assert len(_tasks(client)) == 1
 
     # Marking it as a transfer between own accounts on the Transactions page removes it.
     client.patch(f"/api/finance/transactions/{b}", json={"is_internal_transfer": True})
     (week,) = client.get(URL).json()["weeks"]
-    assert [r["transaction_id"] for r in week["receipts"]] == [a]
+    assert [r["id"] for r in week["receipts"]] == [f"tx-{a}"]
     assert _tasks(client) == []
+
+
+def test_receipt_added_by_hand(
+    client: TestClient,
+    session: Session,
+    accounts: tuple[Account, Account],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    wise, _ = accounts
+    _tx(session, wise, "old", date(2026, 12, 3), 1000)
+    assert client.get(URL).json()["weeks"] == []
+    body = {"date": "2026-12-04", "payer": "Example Client", "amount_cents": 20000}
+    data = client.post(f"{URL}/receipts", json=body).json()
+    # It brings its whole week, Wise receipts included, without moving the starting date.
+    assert data["tracking_start"] == "2026-12-21"
+    (week,) = data["weeks"]
+    assert [(r["manual"], r["amount_cents"]) for r in week["receipts"]] == [
+        (False, 5000),
+        (True, 20000),
+    ]
+    assert len(data["payers"]) == 1  # "Example Client LLC" and "Example Client" are the same
+    assert len(_tasks(client)) == 1
+    # It is not income.
+    assert client.get("/api/finance/transactions?q=Example").json()["total"] == 1
+
+    monkeypatch.setattr(
+        fx, "fetch_ptax_currency", lambda *a, **k: [(date(2026, 12, 4), Decimal("5.40"))]
+    )
+    usd = {**body, "amount_cents": 1000, "currency": "USD", "date": "2026-12-05"}
+    (week,) = client.post(f"{URL}/receipts", json=usd).json()["weeks"]
+    last = week["receipts"][-1]
+    assert (last["amount_cents"], last["original_amount_cents"]) == (5400, 1000)
+
+    client.put(f"{URL}/weeks/2026-11-30", json={"sent": True})
+    assert _tasks(client) == []
+    manual = [r["id"] for r in week["receipts"] if r["manual"]]
+    for ident in manual:
+        assert client.delete(f"{URL}/receipts/{ident}").status_code == 200
+    assert client.get(URL).json()["weeks"] == []
+    tx = next(r["id"] for r in week["receipts"] if not r["manual"])
+    assert client.delete(f"{URL}/receipts/{tx}").status_code == 404
+
+
+def test_payer_details_are_kept_and_checked(
+    client: TestClient, session: Session, accounts: tuple[Account, Account]
+) -> None:
+    wise, _ = accounts
+    _tx(session, wise, "a", date(2026, 12, 21), 1000)
+    (payer,) = client.get(URL).json()["payers"]
+    assert payer["name"] == "Example Client LLC" and "país" in payer["missing"]
+    full = {
+        "legal_name": "Example Client LLC",
+        "country": "Estados Unidos",
+        "street": "Example St",
+        "number": "100",
+        "district": "Centro",
+        "city": "Springfield",
+        "state": "XX",
+        "postal_code": "00000",
+        "service": "Desenvolvimento de software",
+    }
+    (payer,) = client.put(f"{URL}/payers/{payer['key']}", json=full).json()["payers"]
+    assert payer["missing"] == ["identificação fiscal"]
+    (payer,) = client.put(
+        f"{URL}/payers/{payer['key']}", json={**full, "no_tax_id": True, "email": " "}
+    ).json()["payers"]
+    assert payer["missing"] == [] and payer["email"] is None and payer["city"] == "Springfield"
+
+
+def test_payer_names() -> None:
+    assert payer_name("Received - Example Client LLC") == "Example Client LLC"
+    assert payer_name("Example Client LLC") == "Example Client LLC"
+    assert payer_key("Example Client, L.L.C.") == payer_key("example client") == "example client"
+    assert payer_key("LLC") == "llc"

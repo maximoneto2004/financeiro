@@ -1,25 +1,38 @@
-"""Invoices API: weekly Wise receipts to invoice and hand over to the accountant."""
+"""Invoices API: weekly receipts to invoice, who pays them, and the hand-over to the accountant."""
 
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from sqlalchemy import select
 
 from app.api.deps import SessionDep
 from app.modules.finance import invoices
+from app.modules.finance.fx import FxUnavailableError
+from app.modules.finance.models import InvoiceManualReceipt, InvoicePayer
 
 router = APIRouter(prefix="/api/finance/invoices", tags=["finance"])
 
+Text60 = Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)]
+Text100 = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]
+Text200 = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=30)]
+
 
 class ReceiptOut(BaseModel):
-    transaction_id: int
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
     date: date
-    description: str
+    payer: str
+    payer_key: str
     amount_cents: int  # BRL
     currency: str
     original_amount_cents: int | None
+    manual: bool
     skipped: bool
     sent: bool
 
@@ -34,9 +47,33 @@ class InvoiceWeekOut(BaseModel):
     late_count: int
 
 
+class PayerIn(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    legal_name: Text200 | None = None
+    tax_id: Text60 | None = None
+    no_tax_id: bool = False
+    street: Text200 | None = None
+    number: ShortText | None = None
+    district: Text100 | None = None
+    city: Text100 | None = None
+    state: Text100 | None = None
+    postal_code: ShortText | None = None
+    country: Text100 | None = None
+    email: Text200 | None = None
+    service: str | None = Field(default=None, max_length=2000)
+
+
+class PayerOut(PayerIn):
+    key: str
+    name: str  # as it shows up in the receipts
+    missing: list[str]
+
+
 class InvoicesOut(BaseModel):
     tracking_start: date
     weeks: list[InvoiceWeekOut]
+    payers: list[PayerOut]
 
 
 class WeekIn(BaseModel):
@@ -48,25 +85,55 @@ class ReceiptIn(BaseModel):
     skipped: bool
 
 
+class ManualReceiptIn(BaseModel):
+    date: date
+    payer: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
+    amount_cents: int = Field(gt=0)  # in `currency`
+    currency: Literal["BRL", "USD", "EUR", "GBP"] = "BRL"
+
+
 class StartIn(BaseModel):
     start: date
 
 
+def _payers(session: SessionDep, weeks: list[invoices.InvoiceWeek]) -> list[PayerOut]:
+    """Everyone with a receipt that needs an invoice, with what was filled in about them."""
+    names: dict[str, str] = {}
+    for week in weeks:
+        for receipt in week.billable:
+            names.setdefault(invoices.payer_key(receipt.payer), receipt.payer)
+    saved = {p.key: p for p in session.scalars(select(InvoicePayer))}
+    out = []
+    for key, name in sorted(names.items()):
+        payer = saved.get(key)
+        data = PayerIn.model_validate(payer) if payer else PayerIn()
+        out.append(
+            PayerOut(
+                **data.model_dump(), key=key, name=name, missing=invoices.missing_fields(payer)
+            )
+        )
+    return out
+
+
 def _overview(session: SessionDep) -> InvoicesOut:
+    weeks = invoices.invoice_weeks(session)
     return InvoicesOut(
         tracking_start=invoices.tracking_start(session),
+        payers=_payers(session, weeks),
         weeks=[
             InvoiceWeekOut(
                 start=week.start,
                 end=week.end,
                 receipts=[
                     ReceiptOut(
-                        transaction_id=r.transaction.id,
-                        date=r.transaction.date,
-                        description=r.transaction.description,
-                        amount_cents=r.transaction.amount_cents,
-                        currency=r.transaction.currency,
-                        original_amount_cents=r.transaction.original_amount_cents,
+                        id=r.id,
+                        date=r.date,
+                        payer=r.payer,
+                        payer_key=invoices.payer_key(r.payer),
+                        amount_cents=r.amount_cents,
+                        currency=r.currency,
+                        original_amount_cents=r.original_amount_cents,
+                        manual=r.manual,
                         skipped=r.skipped,
                         sent=r.sent_at is not None,
                     )
@@ -77,7 +144,7 @@ def _overview(session: SessionDep) -> InvoicesOut:
                 sent_at=week.sent_at,
                 late_count=week.late_count,
             )
-            for week in invoices.invoice_weeks(session)
+            for week in weeks
         ],
     )
 
@@ -102,10 +169,44 @@ def update_week(start: date, body: WeekIn, session: SessionDep) -> InvoicesOut:
     return _saved(session)
 
 
-@router.put("/receipts/{transaction_id}", response_model=InvoicesOut)
-def update_receipt(transaction_id: int, body: ReceiptIn, session: SessionDep) -> InvoicesOut:
-    if not invoices.set_skipped(session, transaction_id, body.skipped):
+@router.post("/receipts", response_model=InvoicesOut, status_code=201)
+def add_receipt(body: ManualReceiptIn, session: SessionDep) -> InvoicesOut:
+    try:
+        invoices.add_manual_receipt(
+            session, body.date, body.payer, body.amount_cents, body.currency
+        )
+    except FxUnavailableError as exc:
+        raise HTTPException(502, f"Não deu para converter: {exc}") from exc
+    return _saved(session)
+
+
+@router.put("/receipts/{receipt_id}", response_model=InvoicesOut)
+def update_receipt(receipt_id: str, body: ReceiptIn, session: SessionDep) -> InvoicesOut:
+    if not invoices.set_skipped(session, receipt_id, body.skipped):
         raise HTTPException(404, "Recebimento não encontrado")
+    return _saved(session)
+
+
+@router.delete("/receipts/{receipt_id}", response_model=InvoicesOut)
+def delete_receipt(receipt_id: str, session: SessionDep) -> InvoicesOut:
+    """Only receipts added by hand; the synced ones can be left out instead."""
+    number = receipt_id.removeprefix("manual-")
+    receipt = session.get(InvoiceManualReceipt, int(number)) if number.isdecimal() else None
+    if receipt is None:
+        raise HTTPException(404, "Recebimento não encontrado")
+    session.delete(receipt)
+    return _saved(session)
+
+
+@router.put("/payers/{key}", response_model=InvoicesOut)
+def update_payer(key: str, body: PayerIn, session: SessionDep) -> InvoicesOut:
+    key = invoices.payer_key(key)
+    payer = session.get(InvoicePayer, key)
+    if payer is None:
+        payer = InvoicePayer(key=key)
+        session.add(payer)
+    for name, value in body.model_dump().items():
+        setattr(payer, name, value if isinstance(value, bool) else value or None)
     return _saved(session)
 
 

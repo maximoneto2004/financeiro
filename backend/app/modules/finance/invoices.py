@@ -1,4 +1,8 @@
-"""Invoices to issue for money received on Wise, grouped by week (Monday to Sunday).
+"""Invoices to issue for money received from clients, grouped by week (Monday to Sunday).
+
+Receipts come from Wise plus the ones the user adds by hand (paid into an account the hub does
+not read). The latter live only here, never in `transactions`, so they do not count as income
+twice if that account is connected later.
 
 The hub only organizes and reminds: it neither issues the invoice nor sends anything to the
 accountant. State is kept per receipt, so one that arrives after the week was sent shows up as
@@ -8,19 +12,24 @@ due on the Monday after it.
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app import clock
 from app.api.deps import OwnerFilter
 from app.config import get_settings
 from app.core_models import AppMeta
+from app.modules.finance.fx import RateBook, convert_cents
 from app.modules.finance.insights import base_query
 from app.modules.finance.models import (
     Account,
+    InvoiceManualReceipt,
+    InvoicePayer,
     InvoiceReceipt,
     Source,
     Transaction,
@@ -32,15 +41,40 @@ START_KEY = "finance.invoices.start"
 TASK_PREFIX = "finance:invoices:"
 PAGE_ROUTE = "financas/notas"
 
+_COMPANY_SUFFIXES = {"llc", "inc", "ltd", "ltda", "corp", "co", "sa", "me"}
+
 
 def monday(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
+def payer_name(description: str) -> str:
+    """Wise descriptions are "<detail> - <who>" (see wise.py) or just "<who>"."""
+    return description.split(" - ", 1)[-1].strip()
+
+
+def payer_key(name: str) -> str:
+    """The same client however it is typed: "Example, L.L.C." and "example" match."""
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    words = re.sub(r"[^a-z0-9 ]", "", plain).split()
+    while len(words) > 1 and words[-1] in _COMPANY_SUFFIXES:
+        words.pop()
+    return " ".join(words) or name.strip().lower()
+
+
 @dataclass
 class Receipt:
-    transaction: Transaction
-    state: InvoiceReceipt | None
+    id: str  # "tx-<transaction id>" or "manual-<id>"
+    date: date
+    payer: str
+    amount_cents: int  # BRL
+    currency: str
+    original_amount_cents: int | None
+    state: InvoiceReceipt | InvoiceManualReceipt | None
+
+    @property
+    def manual(self) -> bool:
+        return isinstance(self.state, InvoiceManualReceipt)
 
     @property
     def skipped(self) -> bool:
@@ -70,7 +104,7 @@ class InvoiceWeek:
 
     @property
     def total_cents(self) -> int:
-        return sum(r.transaction.amount_cents for r in self.billable)
+        return sum(r.amount_cents for r in self.billable)
 
     @property
     def issued(self) -> bool:
@@ -109,8 +143,11 @@ def set_tracking_start(session: Session, day: date) -> None:
 
 
 def invoice_weeks(session: Session) -> list[InvoiceWeek]:
-    """Weeks with money received on Wise, newest first. Transfers between the user's own
-    accounts and conversions are not receipts."""
+    """Weeks with money to invoice, newest first. Transfers between the user's own accounts and
+    conversions are not receipts. A receipt added by hand brings in its whole week, even one
+    before the starting date, so the message to the accountant is never missing a payment."""
+    manual = list(session.scalars(select(InvoiceManualReceipt)))
+    manual_weeks = {monday(m.date) for m in manual}
     stmt = (
         base_query(select(Transaction, InvoiceReceipt), OwnerFilter.ALL)
         .outerjoin(InvoiceReceipt, InvoiceReceipt.transaction_id == Transaction.id)
@@ -118,20 +155,47 @@ def invoice_weeks(session: Session) -> list[InvoiceWeek]:
             Account.source == Source.WISE_API,
             Transaction.amount_cents > 0,
             Transaction.status == TransactionStatus.POSTED,
-            Transaction.date >= tracking_start(session),
+            or_(
+                Transaction.date >= tracking_start(session),
+                *(Transaction.date.between(w, w + timedelta(days=6)) for w in manual_weeks),
+            ),
         )
-        .order_by(Transaction.date, Transaction.id)
     )
+    receipts = [
+        Receipt(
+            f"tx-{tx.id}",
+            tx.date,
+            payer_name(tx.description),
+            tx.amount_cents,
+            tx.currency,
+            tx.original_amount_cents,
+            state,
+        )
+        for tx, state in session.execute(stmt)
+    ]
+    receipts += [
+        Receipt(
+            f"manual-{m.id}",
+            m.date,
+            m.payer,
+            m.amount_cents,
+            m.currency,
+            m.original_amount_cents,
+            m,
+        )
+        for m in manual
+    ]
     weeks: dict[date, InvoiceWeek] = {}
-    for tx, state in session.execute(stmt):
-        start = monday(tx.date)
-        weeks.setdefault(start, InvoiceWeek(start)).receipts.append(Receipt(tx, state))
+    for receipt in sorted(receipts, key=lambda r: (r.date, r.id)):
+        start = monday(receipt.date)
+        weeks.setdefault(start, InvoiceWeek(start)).receipts.append(receipt)
     return sorted(weeks.values(), key=lambda w: w.start, reverse=True)
 
 
-def _state(session: Session, receipt: Receipt) -> InvoiceReceipt:
+def _state(session: Session, receipt: Receipt) -> InvoiceReceipt | InvoiceManualReceipt:
     if receipt.state is None:
-        receipt.state = InvoiceReceipt(transaction_id=receipt.transaction.id, skipped=False)
+        transaction_id = int(receipt.id.removeprefix("tx-"))
+        receipt.state = InvoiceReceipt(transaction_id=transaction_id, skipped=False)
         session.add(receipt.state)
     return receipt.state
 
@@ -158,15 +222,57 @@ def mark_week(
     return True
 
 
-def set_skipped(session: Session, transaction_id: int, skipped: bool) -> bool:
+def set_skipped(session: Session, receipt_id: str, skipped: bool) -> bool:
     """Money that needs no invoice (e.g. the user's own deposit)."""
     for week in invoice_weeks(session):
         for receipt in week.receipts:
-            if receipt.transaction.id == transaction_id:
+            if receipt.id == receipt_id:
                 _state(session, receipt).skipped = skipped
                 session.flush()
                 return True
     return False
+
+
+def add_manual_receipt(
+    session: Session, day: date, payer: str, cents: int, currency: str
+) -> InvoiceManualReceipt:
+    """Raises FxUnavailableError when a foreign amount cannot be converted."""
+    if currency == "BRL":
+        brl, original = cents, None
+    else:
+        rates = RateBook(session)
+        rates.load(currency, day)
+        brl, original = convert_cents(cents, rates.rate(currency, day)), cents
+    receipt = InvoiceManualReceipt(
+        date=day,
+        payer=payer,
+        currency=currency,
+        original_amount_cents=original,
+        amount_cents=brl,
+        skipped=False,
+    )
+    session.add(receipt)
+    session.flush()
+    return receipt
+
+
+def missing_fields(payer: InvoicePayer | None) -> list[str]:
+    """What the national invoice form (NFS-e, client abroad) requires and is still blank."""
+    required = (
+        ("legal_name", "razão social"),
+        ("country", "país"),
+        ("street", "logradouro"),
+        ("number", "número"),
+        ("district", "bairro"),
+        ("city", "cidade"),
+        ("state", "estado"),
+        ("postal_code", "código postal"),
+        ("service", "descrição do serviço"),
+    )
+    missing = [label for name, label in required if payer is None or not getattr(payer, name)]
+    if payer is None or not (payer.tax_id or payer.no_tax_id):
+        missing.insert(min(2, len(missing)), "identificação fiscal")
+    return missing
 
 
 def refresh_tasks(session: Session) -> None:
@@ -183,7 +289,7 @@ def refresh_tasks(session: Session) -> None:
         wanted.append(
             LinkedTask(
                 key=f"{TASK_PREFIX}{week.start.isoformat()}",
-                title=(f"Enviar notas da Wise ao contador ({week.start:%d/%m} a {week.end:%d/%m})"),
+                title=f"Enviar notas ao contador ({week.start:%d/%m} a {week.end:%d/%m})",
                 notes=f"{count} {noun} para emitir nota",
                 due_date=week.end + timedelta(days=1),
                 link=PAGE_ROUTE,

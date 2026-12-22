@@ -418,7 +418,7 @@ Brasil). Envio em USD para banco no Brasil usa o valor real em BRL da atividade,
 com o Pix recebido; conversão entre saldos vira duas pernas internas. Job a cada
 `WISE_SYNC_HOURS` (padrão 3) e cartão em Ajustes › Sincronização.
 
-**Notas fiscais da Wise ✅** (2026-12-22, migração 0021): Finanças › Notas fiscais
+**Notas fiscais ✅** (2026-12-22, migrações 0021 e 0022): Finanças › Notas fiscais
 (`finance/invoices.py`, `/api/finance/invoices`) agrupa de segunda a domingo o que entrou na Wise
 (sem transferências internas, conversões nem pendentes), a partir da semana do primeiro uso
 (`app_meta.finance.invoices.start`, editável na tela). O estado fica por recebimento
@@ -427,6 +427,11 @@ reabre a semana. O hub só organiza e lembra: não emite nota nem envia nada ao 
 vira uma tarefa com prazo na segunda seguinte, por `tasks/linked.py` (`tasks_items.source_key` e
 `link`); concluir a tarefa marca a semana e vice-versa (`Module.on_linked_task`). Tarefas ligadas
 não se editam nem apagam à mão. Quem muda recebimentos deve chamar `invoices.refresh_tasks`.
+Recebimentos de contas fora do hub entram à mão (`invoice_manual_receipts`, fora de `transactions`
+para não virar renda em dobro) e trazem a semana inteira, mesmo anterior ao início. Os dados de quem
+paga (`invoice_payers`, chave `payer_key`: nome sem "LLC" etc.) seguem os campos obrigatórios do
+tomador no exterior no emissor nacional da NFS-e; `accountantText` (`finance/invoices.ts`) monta a
+mensagem completa para o contador. Dados reais só no banco local.
 
 **Próximo passo:** testar tudo no PC; depois, ideias do item 14 (multiusuário) ou o que o
 Máximo pedir.

@@ -488,19 +488,22 @@ export interface InterStatus {
 }
 
 export interface InvoiceReceipt {
-  transaction_id: number;
+  /** "tx-<id>" (Wise) or "manual-<id>" (added by hand). */
+  id: string;
   date: string;
-  description: string;
+  payer: string;
+  payer_key: string;
   /** BRL (PTAX of the day when received in another currency). */
   amount_cents: number;
   currency: string;
   original_amount_cents: number | null;
+  manual: boolean;
   /** Needs no invoice. */
   skipped: boolean;
   sent: boolean;
 }
 
-/** Money received on Wise in a week (Monday to Sunday). */
+/** Money received in a week (Monday to Sunday) that needs an invoice. */
 export interface InvoiceWeek {
   start: string;
   end: string;
@@ -512,9 +515,34 @@ export interface InvoiceWeek {
   late_count: number;
 }
 
+export interface PayerInput {
+  legal_name: string | null;
+  tax_id: string | null;
+  /** The client has no tax id to give. */
+  no_tax_id: boolean;
+  street: string | null;
+  number: string | null;
+  district: string | null;
+  city: string | null;
+  state: string | null;
+  postal_code: string | null;
+  country: string | null;
+  email: string | null;
+  service: string | null;
+}
+
+/** Who pays, i.e. who the invoice is issued to. */
+export interface InvoicePayer extends PayerInput {
+  key: string;
+  name: string;
+  /** Labels of what the invoice needs and is still blank. */
+  missing: string[];
+}
+
 export interface Invoices {
   tracking_start: string;
   weeks: InvoiceWeek[];
+  payers: InvoicePayer[];
 }
 
 export const api = {
@@ -615,8 +643,18 @@ export const api = {
   invoices: () => get<Invoices>("/api/finance/invoices"),
   updateInvoiceWeek: (start: string, body: { issued?: boolean; sent?: boolean }) =>
     request<Invoices>("PUT", `/api/finance/invoices/weeks/${start}`, { body }),
-  skipInvoiceReceipt: (id: number, skipped: boolean) =>
+  skipInvoiceReceipt: (id: string, skipped: boolean) =>
     request<Invoices>("PUT", `/api/finance/invoices/receipts/${id}`, { body: { skipped } }),
+  addInvoiceReceipt: (body: {
+    date: string;
+    payer: string;
+    amount_cents: number;
+    currency: string;
+  }) => request<Invoices>("POST", "/api/finance/invoices/receipts", { body }),
+  deleteInvoiceReceipt: (id: string) =>
+    request<Invoices>("DELETE", `/api/finance/invoices/receipts/${id}`),
+  updateInvoicePayer: (key: string, body: PayerInput) =>
+    request<Invoices>("PUT", `/api/finance/invoices/payers/${encodeURIComponent(key)}`, { body }),
   setInvoicesStart: (start: string) =>
     request<Invoices>("PUT", "/api/finance/invoices/start", { body: { start } }),
 };
